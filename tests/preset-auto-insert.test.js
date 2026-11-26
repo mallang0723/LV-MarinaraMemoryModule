@@ -10,6 +10,18 @@ const preset = (blocks, id = 'p1') => ({ id, provider: 'loom', cache_revision: 0
 const insert = blocks => planPreset(preset(blocks), { enabled: true, newId: 'new' });
 const ids = blocks => blocks.map(b => b.id);
 
+test('Loom eligibility accepts either provider or engine and rejects other presets', () => {
+    for (const [provider, engine, eligible] of [
+        ['loom', undefined, true], ['loom', 'custom', true],
+        ['custom', 'loom', true], [undefined, 'loom', true],
+        ['custom', 'custom', false], ['custom', undefined, false],
+    ]) {
+        const row = { ...preset([block('h', { marker: 'chat_history' })]), provider, engine };
+        const next = planPreset(row, { enabled: true, newId: 'new' });
+        assert.deepEqual(next && ids(next), eligible ? ['new', 'h'] : null);
+    }
+});
+
 test('placement: directly above Chat History, even after non-system blocks', () => {
     const next = insert([block('a', { role: 'user' }), block('h', { marker: 'chat_history' }), block('z')]);
     assert.deepEqual(ids(next), ['a', 'new', 'h', 'z']);
@@ -86,6 +98,32 @@ function fixture(t, count = 1) {
     t.after(() => service.dispose());
     return { f, rows, writes, reads, storageWrites, state, service, create };
 }
+test('custom-provider Loom-engine presets are discovered, deduplicated, targeted and removed on OFF', async t => {
+    const x = fixture(t, 2);
+    Object.assign(x.rows.get('p0'), { provider: 'custom', engine: 'loom' });
+    Object.assign(x.rows.get('p1'), { provider: 'custom', engine: 'custom' });
+    const original = structuredClone(x.rows.get('p0').prompt_order);
+    await x.service.check('u1');
+    assert.deepEqual(x.writes.map(w => w.id), ['p0']);
+    assert.equal(x.rows.get('p0').prompt_order[0].content, MEMORY_CONTENT);
+    assert.deepEqual(x.rows.get('p0').prompt_order.slice(1), original);
+    await x.service.check('u1', { force: true });
+    assert.equal(x.writes.length, 1, 'repeated discovery does not duplicate Memory');
+
+    x.state.setting.presetAutoInsert = false;
+    await x.service.check('u1', { force: true });
+    assert.deepEqual(x.rows.get('p0').prompt_order, original);
+    assert.equal(x.writes.length, 2);
+
+    x.state.setting.presetAutoInsert = true;
+    await x.service.check('u1', { ids: ['p0', 'p1'] });
+    assert.deepEqual(x.writes.map(w => w.id), ['p0', 'p0', 'p0']);
+    assert.equal(x.rows.get('p0').prompt_order[0].content, MEMORY_CONTENT);
+    assert.equal(x.rows.get('p0').provider, 'custom');
+    assert.equal(x.rows.get('p0').engine, 'loom');
+    assert.deepEqual(x.rows.get('p1').prompt_order, original);
+});
+
 test('insertion preserves moved blocks and OFF defers while the other extension becomes enabled', async t => {
     const x = fixture(t);
     await x.service.check('u1');

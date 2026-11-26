@@ -23174,7 +23174,7 @@ function activeBlocks(blocks) {
   }).filter((b) => b.active);
 }
 function planPreset(preset, { enabled, owned = [], newId }) {
-  if (preset?.provider !== "loom" || !Array.isArray(preset.prompt_order))
+  if (preset?.provider !== "loom" && preset?.engine !== "loom" || !Array.isArray(preset.prompt_order))
     return null;
   const blocks = preset.prompt_order;
   if (!enabled) {
@@ -23258,7 +23258,7 @@ function createPresetAutoInsert({ api, settings, readStatus, macroRegistered, lo
       for (let offset = 0;; offset += 200) {
         const page = await api.presets.list({ userId, limit: 200, offset });
         for (const p of page.data)
-          if (p.provider === "loom")
+          if (p.provider === "loom" || p.engine === "loom")
             candidates.set(p.id, p);
         if (page.data.length < 200 || offset + page.data.length >= page.total)
           break;
