@@ -98,6 +98,29 @@ function fixture(t, count = 1) {
     t.after(() => service.dispose());
     return { f, rows, writes, reads, storageWrites, state, service, create };
 }
+test('auto-insert request and block IDs work when the browser UUID API is blocked', async t => {
+    t.mock.method(globalThis.crypto, 'randomUUID', () => { throw Error('blocked UUID API'); });
+    const x = fixture(t);
+    let receive, requestId;
+    const status = { enabled: true, otherEnabled: false, macroRegistered: true };
+    const reader = createPresetStatusReader({
+        onFrontendMessage(fn) { receive = fn; return () => {}; },
+        sendToFrontend(msg, userId) {
+            requestId = msg.id;
+            receive({ type: PRESET_STATUS_REQUEST, id: msg.id, status }, userId);
+        },
+    });
+    t.after(() => reader.dispose());
+    assert.deepEqual(await reader.read('u1'), status);
+    await x.service.check('u1');
+    assert.equal(x.writes.length, 1);
+    const inserted = x.rows.get('p0').prompt_order.find(b => b.content === MEMORY_CONTENT);
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+    assert.match(requestId, uuid);
+    assert.match(inserted.id, uuid);
+    assert.notEqual(inserted.id, requestId);
+});
+
 test('custom-provider Loom-engine presets are discovered, deduplicated, targeted and removed on OFF', async t => {
     const x = fixture(t, 2);
     Object.assign(x.rows.get('p0'), { provider: 'custom', engine: 'loom' });

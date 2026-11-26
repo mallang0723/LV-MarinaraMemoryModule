@@ -23155,7 +23155,18 @@ function createReference({ api, manager, host, log = () => {}, allowed = ALLOWED
 }
 
 // src/version.js
-var VERSION = "1.6.0-lv.3-v1";
+var VERSION = "1.6.0-lv.4-v1";
+
+// src/shim/marinara.js
+function uid(ctx) {
+  if (typeof ctx?.uuid?.v4 === "function")
+    return ctx.uuid.v4();
+  const b = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  b[6] = b[6] & 15 | 64;
+  b[8] = b[8] & 63 | 128;
+  const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
 
 // src/common/preset-auto-insert.js
 var MEMORY_CONTENT = "{{memory_ledger}}";
@@ -23279,7 +23290,7 @@ function createPresetAutoInsert({ api, settings, readStatus, macroRegistered, lo
         if (!owned.presets[id].length)
           delete owned.presets[id];
       }
-      const newId = globalThis.crypto.randomUUID();
+      const newId = uid();
       const next = planPreset(preset, { enabled, owned: owned.presets[id], newId });
       if (!next)
         continue;
@@ -23390,7 +23401,7 @@ function createPresetStatusReader(api, { timeoutMs = 1500 } = {}) {
         return pending.get(userId).promise;
       if (!alive || !off)
         return Promise.resolve(null);
-      const id = globalThis.crypto.randomUUID();
+      const id = uid();
       let resolve;
       const promise = new Promise((r) => {
         resolve = r;

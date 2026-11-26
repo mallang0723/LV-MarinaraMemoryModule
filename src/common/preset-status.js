@@ -1,3 +1,4 @@
+import { uid } from '../shim/marinara.js';
 // The worker has no extension-list or macro-catalog API. Ask the authenticated
 // frontend for these two fixed, read-only endpoints; transfer only three flags.
 export const PRESET_STATUS_REQUEST = 'memory-preset-status';
@@ -13,7 +14,7 @@ export function createPresetStatusReader(api, { timeoutMs = 1500 } = {}) {
         read(userId) {
             if (pending.has(userId)) return pending.get(userId).promise;
             if (!alive || !off) return Promise.resolve(null);
-            const id = globalThis.crypto.randomUUID();
+            const id = uid();
             let resolve;
             const promise = new Promise(r => { resolve = r; });
             const finish = value => { clearTimeout(timer); pending.delete(userId); resolve(value); };

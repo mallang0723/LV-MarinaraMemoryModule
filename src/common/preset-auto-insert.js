@@ -1,3 +1,4 @@
+import { uid } from '../shim/marinara.js';
 import { createStore } from './store.js';
 
 export const MEMORY_CONTENT = '{{memory_ledger}}';
@@ -92,7 +93,7 @@ export function createPresetAutoInsert({ api, settings, readStatus, macroRegiste
                 owned.presets[id] = owned.presets[id].filter(id => present.has(id));
                 if (!owned.presets[id].length) delete owned.presets[id];
             }
-            const newId = globalThis.crypto.randomUUID();
+            const newId = uid();
             const next = planPreset(preset, { enabled, owned: owned.presets[id], newId });
             if (!next) continue;
             if (enabled) owned.presets[id] = [...(owned.presets[id] || []), newId];
