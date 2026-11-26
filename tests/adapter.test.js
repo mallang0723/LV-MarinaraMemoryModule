@@ -79,7 +79,7 @@ test('embeddings: input_type and connection id are passed; denied permission is 
 test('manifest requests only the permissions the memory part needs (no embeddings: older Lumiverse builds reject it)', async () => {
     const { readFileSync } = await import('node:fs');
     const m = JSON.parse(readFileSync(new URL('../spindle.json', import.meta.url), 'utf8'));
-    assert.deepEqual([...m.permissions].sort(), ['characters', 'chat_mutation', 'chats', 'generation', 'interceptor']);
+    assert.deepEqual([...m.permissions].sort(), ['characters', 'chat_mutation', 'chats', 'generation', 'interceptor', 'presets']);
     assert.ok(!m.permissions.includes('embeddings'));
     assert.equal(m.identifier, 'anon_memory_lv');
     assert.equal(m.name, '기억 서재 (Lumiverse)');

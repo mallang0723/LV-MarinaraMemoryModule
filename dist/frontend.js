@@ -464,7 +464,7 @@ function createShell(ctx, { link, getChatId, openMemory, isOpen, setFloatingButt
     const budgetOptions = [4, 6, 8, 10].map((s) => el("option", { value: String(s * 1000), text: `${s}초`, ...Number(ext?.interceptorBudgetMs || 6000) === s * 1000 ? { selected: true } : {} }));
     const budget = el("select", { "aria-label": "기억 주입 시간 한도" }, budgetOptions);
     budget.addEventListener("change", () => saveExt({ interceptorBudgetMs: Number(budget.value) }));
-    return el("div", { class: "am-tab" }, el("div", { class: "am-card" }, el("h2", { text: TITLE_MEMORY }), el("p", { text: "긴 RP를 장면·사실·미해결 장부로 정리해 두었다가 답변 직전에 프롬프트에 넣어 줘요." }), chatId ? c ? el("p", { class: "am-ok", text: c.enabled ? "이 방은 기억이 켜져 있어요." : "이 방은 기억이 꺼져 있어요." }) : el("p", { class: "am-hint", text: "이 방의 기억 상태를 읽지 못했어요. 권한을 확인해 주세요." }) : el("p", { class: "am-hint", text: "채팅을 열어 두면 그 방의 기억을 보여 줘요." }), stat, el("button", { class: "am-btn", type: "button", text: "기억 서재 열기", onclick: () => openEntry() }), chatId && c ? el("div", { class: "am-row" }, el("button", { class: "am-btn am-quiet", type: "button", text: c.enabled ? "이 방 끄기" : "이 방 켜기", onclick: () => toggleRoom() }), el("button", { class: "am-btn am-quiet", type: "button", text: "이어서 정리", onclick: () => continueRoom() })) : null), warn(), el("div", { class: "am-card" }, el("h2", { text: "설정" }), el("p", { class: "am-hint", text: ext?.windowInfo?.label || "창 크기 확인 중" }), switchRow("떠다니는 버튼 표시", ext?.floatingButton !== false, (v) => saveExt({ floatingButton: v }), "꺼도 입력창 메뉴의 기억 서재와 서랍의 기억 탭에서 열 수 있어요."), switchRow("기억 서재 사용", ext ? ext.moduleMemory !== false : true, (v) => saveExt({ moduleMemory: v }), "끄면 어느 방에서도 기억을 넣지도, 갱신하지도 않아요."), switchRow("프롬프트에 자동으로 넣기", ext ? ext.autoInject !== false : true, (v) => saveExt({ autoInject: v }), `프리셋에 {{memory_ledger}} 매크로를 넣어 쓰면 이 칸을 꺼도 돼요. 매크로를 넣어 두면 그 자리의 내용이 최신으로 바뀌어요.`), el("label", { class: "am-field" }, "기억 주입에 쓸 수 있는 시간", budget), el("div", { class: "am-hint", text: "루미버스는 인터셉터를 기본 10초까지 기다려요. 회상은 이 시간을 넘기면 빠른 방식으로 대신해요." }), el("div", { class: "am-hint", text: "같은 {{memory_ledger}} 매크로를 쓰는 다른 기억 확장(예: LV-AnonMemory의 기억 서재)과 함께 켜지 마세요. 하나만 쓰거나 한쪽의 기억을 꺼 주세요." })));
+    return el("div", { class: "am-tab" }, el("div", { class: "am-card" }, el("h2", { text: TITLE_MEMORY }), el("p", { text: "긴 RP를 장면·사실·미해결 장부로 정리해 두었다가 답변 직전에 프롬프트에 넣어 줘요." }), chatId ? c ? el("p", { class: "am-ok", text: c.enabled ? "이 방은 기억이 켜져 있어요." : "이 방은 기억이 꺼져 있어요." }) : el("p", { class: "am-hint", text: "이 방의 기억 상태를 읽지 못했어요. 권한을 확인해 주세요." }) : el("p", { class: "am-hint", text: "채팅을 열어 두면 그 방의 기억을 보여 줘요." }), stat, el("button", { class: "am-btn", type: "button", text: "기억 서재 열기", onclick: () => openEntry() }), chatId && c ? el("div", { class: "am-row" }, el("button", { class: "am-btn am-quiet", type: "button", text: c.enabled ? "이 방 끄기" : "이 방 켜기", onclick: () => toggleRoom() }), el("button", { class: "am-btn am-quiet", type: "button", text: "이어서 정리", onclick: () => continueRoom() })) : null), warn(), el("div", { class: "am-card" }, el("h2", { text: "설정" }), el("p", { class: "am-hint", text: ext?.windowInfo?.label || "창 크기 확인 중" }), switchRow("떠다니는 버튼 표시", ext?.floatingButton !== false, (v) => saveExt({ floatingButton: v }), "꺼도 입력창 메뉴의 기억 서재와 서랍의 기억 탭에서 열 수 있어요."), switchRow("프리셋에 자동으로 넣기", ext?.presetAutoInsert !== false, (v) => saveExt({ presetAutoInsert: v }), "내 Loom 프리셋에 \uD83D\uDCDA Memory 블록을 넣어요. 확장을 지우거나 끄기 전에 이 설정을 먼저 끄세요."), ext?.presetAutoInsertNote ? el("p", { class: "am-hint", text: ext.presetAutoInsertNote }) : null, switchRow("기억 서재 사용", ext ? ext.moduleMemory !== false : true, (v) => saveExt({ moduleMemory: v }), "끄면 어느 방에서도 기억을 넣지도, 갱신하지도 않아요."), switchRow("프롬프트에 자동으로 넣기", ext ? ext.autoInject !== false : true, (v) => saveExt({ autoInject: v }), `프리셋에 {{memory_ledger}} 매크로를 넣어 쓰면 이 칸을 꺼도 돼요. 매크로를 넣어 두면 그 자리의 내용이 최신으로 바뀌어요.`), el("label", { class: "am-field" }, "기억 주입에 쓸 수 있는 시간", budget), el("div", { class: "am-hint", text: "루미버스는 인터셉터를 기본 10초까지 기다려요. 회상은 이 시간을 넘기면 빠른 방식으로 대신해요." }), el("div", { class: "am-hint", text: "같은 {{memory_ledger}} 매크로를 쓰는 다른 기억 확장(예: LV-AnonMemory의 기억 서재)과 함께 켜지 마세요. 하나만 쓰거나 한쪽의 기억을 꺼 주세요." })));
   }
   function paint() {
     if (!alive)
@@ -508,7 +508,10 @@ function createShell(ctx, { link, getChatId, openMemory, isOpen, setFloatingButt
       memRoot = el("div", { class: "am-drawer" });
       tab.root.replaceChildren(memRoot);
       if (typeof tab.onActivate === "function")
-        return tab.onActivate(() => refresh());
+        return tab.onActivate(async () => {
+          await safe(() => link.call("POST", "ext/presets/sync"));
+          await refresh();
+        });
     }
   }));
   paint();
@@ -727,9 +730,61 @@ function attachSummarizationFrontend(ctx, { fetch: fetchSetting = globalThis.fet
   };
 }
 
+// src/common/preset-status.js
+var PRESET_STATUS_REQUEST = "memory-preset-status";
+function attachPresetStatusFrontend(ctx, { fetch: read = globalThis.fetch, timeoutMs = 1000 } = {}) {
+  let alive = true;
+  const controllers = new Set;
+  const off = ctx.onBackendMessage(async (msg) => {
+    if (msg?.event === "memory-preset-connect") {
+      try {
+        ctx.sendToBackend({ type: "memory-preset-ready" });
+      } catch {}
+      return;
+    }
+    if (msg?.event !== PRESET_STATUS_REQUEST || typeof msg.id !== "string")
+      return;
+    const controller = new AbortController;
+    controllers.add(controller);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let status = null;
+    try {
+      const get = async (url) => {
+        const r = await read(url, { method: "GET", credentials: "same-origin", cache: "no-store", signal: controller.signal });
+        if (!r.ok)
+          throw Error("status unavailable");
+        return r.json();
+      };
+      const [extensions, catalog] = await Promise.all([get("/api/v1/spindle"), get("/api/v1/macros")]);
+      if (!Array.isArray(extensions.extensions) || !Array.isArray(catalog.categories))
+        throw Error("invalid status");
+      status = {
+        enabled: extensions.extensions.some((e) => e.identifier === "anon_memory_lv" && e.enabled === true),
+        otherEnabled: extensions.extensions.some((e) => e.identifier === "memory_autoinject_lv" && e.enabled === true),
+        macroRegistered: catalog.categories.some((c) => c.category === "extension:anon_memory_lv" && c.macros?.some((m) => m.name === "memory_ledger"))
+      };
+    } catch {} finally {
+      clearTimeout(timer);
+      controllers.delete(controller);
+    }
+    if (alive) {
+      try {
+        ctx.sendToBackend({ type: PRESET_STATUS_REQUEST, id: msg.id, status });
+      } catch {}
+    }
+  });
+  ctx.sendToBackend({ type: "memory-preset-ready" });
+  return () => {
+    alive = false;
+    off?.();
+    for (const c of controllers)
+      c.abort();
+  };
+}
+
 // src/memory/ui/runtime.generated.js
 function mountMemory(marinara, LV) {
-  const VERSION = "1.6.0-lv.2-v1";
+  const VERSION = "1.6.0-lv.3-v1";
   const UI_CSS = `:host{all:initial;color:#34374b;font:14px/1.65 "Pretendard","Noto Sans KR",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--im-accent:#7777c8;--im-ink:#34374b;--im-muted:#8e91a6;--im-line:#e9e9f2;--im-paper:#fff;--im-canvas:#f5f5fb;--im-soft:#eeeefa}
 *{box-sizing:border-box}button,input,select,textarea{font:inherit}button{cursor:pointer;color:inherit;border:1px solid var(--im-line);background:var(--im-paper);padding:9px 14px;border-radius:11px;transition:background .15s,transform .15s,box-shadow .15s}button:hover{background:var(--im-soft)}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #aaa7e5;outline-offset:3px}.icon{width:19px;height:19px;flex:none;display:inline-block;vertical-align:middle}#launch{position:fixed;right:20px;bottom:126px;z-index:2147483600;display:flex;align-items:center;gap:8px;color:#fff;background:#7777c8;border:0;border-radius:24px;padding:11px 19px;box-shadow:0 7px 20px #7777c84d}#backdrop{position:fixed;inset:0;background:#20233654;z-index:2147483601}#panel{position:fixed;z-index:2147483602;left:50%;top:50%;transform:translate(-50%,-50%);width:min(1320px,96vw);height:min(900px,91vh);display:grid;grid-template-columns:192px minmax(0,1fr) 224px;background:var(--im-paper);border-radius:26px;box-shadow:0 25px 100px #25254435;overflow:hidden}#panel[hidden],[hidden]{display:none!important}
 .sidebar{display:flex;flex-direction:column;padding:30px 18px 20px;border-right:1px solid var(--im-line);min-width:0}.brand{display:flex;align-items:center;gap:10px;padding:0 12px 30px;color:var(--im-accent);font-size:18px;font-weight:750;letter-spacing:-.8px}.brand .icon{width:27px;height:27px}.brand small{display:block;white-space:nowrap;font:7px/1.8 ui-monospace,monospace;letter-spacing:1.3px;color:#a8a6bd}.nav-label{font-size:9px;letter-spacing:1.8px;color:#b2b1c2;padding:13px 14px 9px}nav{display:flex;flex-direction:column;gap:6px}nav button{display:flex;gap:11px;align-items:center;border:0;background:transparent;text-align:left;font-size:12px;padding:11px 13px;border-radius:10px;color:#9291aa}nav button.selected{background:#eeeeFA;color:#6d69b4;font-weight:700}nav button .icon{width:17px;height:17px}.side-bottom{margin-top:auto;padding-top:26px;display:grid;gap:10px}.side-bottom button{font-size:11px;border:0;display:flex;align-items:center;gap:8px;background:#f7f7fb}.side-bottom small{font-size:9px;color:#b0aec0;padding-left:10px}
@@ -8546,7 +8601,7 @@ function setup(ctx, opts = {}) {
       shell?.refresh?.();
     }, 0);
   };
-  const offs = [attachSummarizationFrontend(ctx)];
+  const offs = [attachSummarizationFrontend(ctx), attachPresetStatusFrontend(ctx)];
   for (const ev of ["CHAT_SWITCHED", "CHAT_CHANGED"]) {
     try {
       const off = ctx.events?.on?.(ev, fireChat);

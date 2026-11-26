@@ -1,0 +1,254 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { planPreset, createPresetAutoInsert, MEMORY_CONTENT, OWNED_BLOCKS_PATH, OTHER_EXTENSION_NOTE } from '../src/common/preset-auto-insert.js';
+import { attachPresetStatusFrontend, createPresetStatusReader, PRESET_STATUS_REQUEST } from '../src/common/preset-status.js';
+import { start } from '../src/backend.js';
+import { fake } from './fake.js';
+
+const block = (id, extra = {}) => ({ id, role: 'system', enabled: true, content: '', marker: null, ...extra });
+const preset = (blocks, id = 'p1') => ({ id, provider: 'loom', cache_revision: 0, prompt_order: blocks, metadata: { keep: true }, parameters: { keep: 1 } });
+const insert = blocks => planPreset(preset(blocks), { enabled: true, newId: 'new' });
+const ids = blocks => blocks.map(b => b.id);
+
+test('placement: directly above Chat History, even after non-system blocks', () => {
+    const next = insert([block('a', { role: 'user' }), block('h', { marker: 'chat_history' }), block('z')]);
+    assert.deepEqual(ids(next), ['a', 'new', 'h', 'z']);
+    assert.equal(next[1].name, '📚 Memory');
+    assert.equal(next[1].content, MEMORY_CONTENT);
+});
+test('placement: end of leading system run, with no extra placement rule', () => {
+    assert.deepEqual(ids(insert([block('a'), block('b'), block('u', { role: 'user' }), block('z')])), ['a', 'b', 'new', 'u', 'z']);
+    assert.deepEqual(ids(insert([block('a'), block('b')])), ['a', 'b', 'new']);
+});
+test('placement: very top when the first active block is not system, or preset is empty', () => {
+    assert.deepEqual(ids(insert([block('u', { role: 'user' }), block('z')])), ['new', 'u', 'z']);
+    assert.deepEqual(ids(insert([])), ['new']);
+});
+test('disabled blocks and categories are absent for placement and macro detection', () => {
+    const blocks = [block('s'), block('off', { enabled: false, role: 'user', content: MEMORY_CONTENT }),
+        block('cat', { marker: 'category', enabled: false }), block('h', { marker: 'chat_history', group: 'cat' }),
+        block('m', { content: '{{memory}}', group: 'cat' }), block('u', { role: 'user', group: null })];
+    const next = insert(blocks);
+    assert.deepEqual(ids(next), ['s', 'new', 'off', 'cat', 'h', 'm', 'u']);
+    // Explicit group:null exits the disabled category, including our own block.
+    assert.equal(insert([block('cat', { marker: 'category', enabled: false }), block('m', { group: null, content: MEMORY_CONTENT })]), null);
+});
+test('any enabled macro anywhere suppresses insertion, including category content and aliases', () => {
+    for (const macro of ['{{memory_ledger}}', '{{기억}}', '{{memory}}']) {
+        assert.equal(insert([block('h', { marker: 'chat_history' }), block('m', { content: `before ${macro} after`, role: 'assistant' })]), null);
+        assert.equal(insert([block('cat', { marker: 'category', content: macro })]), null);
+    }
+});
+test('OFF removes all and only recorded IDs whose content is still exactly the inserted macro', () => {
+    const blocks = [block('ours', { content: MEMORY_CONTENT }), block('own-disabled', { content: MEMORY_CONTENT, enabled: false }),
+        block('manual', { content: MEMORY_CONTENT }), block('edited', { content: ` ${MEMORY_CONTENT}` })];
+    assert.deepEqual(ids(planPreset(preset(blocks), { enabled: false, owned: ['ours', 'own-disabled', 'edited'] })), ['manual', 'edited']);
+    assert.equal(planPreset({ ...preset([]), provider: 'other' }, { enabled: true, newId: 'new' }), null);
+});
+
+function fixture(t, count = 1) {
+    const f = fake();
+    const rows = new Map(Array.from({ length: count }, (_, i) => [`p${i}`, preset([block('h', { marker: 'chat_history' })], `p${i}`)]));
+    const writes = [], reads = [], storageWrites = [];
+    const state = { setting: {}, status: { enabled: true, otherEnabled: false, macroRegistered: true }, macro: true, clock: 0, conflict: false, failWrite: false };
+    const write = f.api.userStorage.write;
+    f.api.userStorage.write = async (...args) => { storageWrites.push(args); return write(...args); };
+    f.api.presets = {
+        async list({ userId, limit, offset }) {
+            reads.push(['list', userId, offset]);
+            const all = [...rows.values()];
+            return { data: structuredClone(all.slice(offset, offset + limit)), total: all.length };
+        },
+        async get(id, userId) { reads.push(['get', userId, id]); return structuredClone(rows.get(id)); },
+        async update(id, input, userId) {
+            assert.ok(userId);
+            assert.deepEqual(Object.keys(input).sort(), ['expected_cache_revision', 'prompt_order']);
+            const journal = JSON.parse(f.files.get(`${userId}:${OWNED_BLOCKS_PATH}`) || '{"presets":{}}');
+            for (const b of input.prompt_order.filter(b => !rows.get(id).prompt_order.some(old => old.id === b.id))) {
+                assert.ok(journal.presets[id].includes(b.id), 'ownership is durable before preset write');
+            }
+            if (state.conflict) {
+                state.conflict = false;
+                rows.get(id).prompt_order.unshift(block('concurrent', { role: 'user' }));
+                rows.get(id).cache_revision++;
+            }
+            if (state.failWrite) throw Error('write failed');
+            if (rows.get(id).cache_revision !== input.expected_cache_revision) throw Object.assign(Error('revision conflict'), { code: 'PRESET_REVISION_CONFLICT' });
+            writes.push({ id, input, userId });
+            const next = { ...rows.get(id), prompt_order: structuredClone(input.prompt_order), cache_revision: input.expected_cache_revision + 1 };
+            rows.set(id, next);
+            return structuredClone(next);
+        },
+    };
+    const create = () => createPresetAutoInsert({ api: f.api, settings: async () => state.setting, readStatus: async () => state.status,
+        macroRegistered: () => state.macro, now: () => state.clock });
+    const service = create();
+    t.after(() => service.dispose());
+    return { f, rows, writes, reads, storageWrites, state, service, create };
+}
+test('insertion preserves moved blocks and OFF defers while the other extension becomes enabled', async t => {
+    const x = fixture(t);
+    await x.service.check('u1');
+    const row = x.rows.get('p0');
+    row.prompt_order.reverse(); row.cache_revision++;
+    await x.service.check('u1', { force: true });
+    assert.equal(x.writes.length, 1);
+    assert.equal(row.prompt_order.at(-1).content, MEMORY_CONTENT);
+    x.state.status.otherEnabled = true; x.state.setting.presetAutoInsert = false;
+    await x.service.check('u1', { force: true });
+    assert.equal(x.writes.length, 1, 'OFF also defers while the other extension is enabled');
+    x.state.status.otherEnabled = false;
+    await x.service.check('u1', { force: true });
+    assert.equal(x.writes.length, 2);
+    assert.deepEqual(ids(x.rows.get('p0').prompt_order), ['h']);
+});
+test('OFF after restart uses per-user durable ownership and preserves modified or manually added blocks', async t => {
+    const x = fixture(t, 2);
+    await x.service.check('u1');
+    x.rows.get('p0').prompt_order.push(block('manual', { content: MEMORY_CONTENT }));
+    x.rows.get('p1').prompt_order[0].content += ' edited';
+    await x.service.dispose();
+    x.state.setting.presetAutoInsert = false;
+    const restarted = x.create(); t.after(() => restarted.dispose());
+    await restarted.check('u2');
+    assert.equal(x.writes.length, 2, 'another user cannot claim our IDs');
+    await restarted.check('u1');
+    assert.deepEqual(ids(x.rows.get('p0').prompt_order), ['h', 'manual']);
+    assert.ok(x.rows.get('p1').prompt_order[0].content.endsWith(' edited'));
+});
+test('old auto-inject enabled skips both ON and OFF, with the required note', async t => {
+    const x = fixture(t);
+    x.state.status.otherEnabled = true;
+    await x.service.check('u1');
+    x.state.setting.presetAutoInsert = false;
+    await x.service.check('u1', { force: true });
+    assert.equal(x.reads.length, 0); assert.equal(x.writes.length, 0);
+    assert.equal(x.service.note('u1'), OTHER_EXTENSION_NOTE);
+    x.state.status.otherEnabled = false; x.state.setting.presetAutoInsert = true;
+    await x.service.check('u1', { force: true });
+    assert.equal(x.writes.length, 1);
+});
+test('no presets permission is a no-op; later grant works', async t => {
+    const x = fixture(t);
+    x.f.state.denied.push('presets');
+    await x.service.check('u1');
+    assert.match(x.service.note('u1'), /권한/);
+    assert.equal(x.reads.length, 0); assert.equal(x.storageWrites.length, 0);
+    x.f.state.denied.length = 0;
+    await x.service.refresh();
+    assert.equal(x.writes.length, 1);
+});
+test('disabled extension, unregistered macro and unknown status never insert', async t => {
+    const x = fixture(t);
+    for (const status of [null, { enabled: false }, { enabled: true, otherEnabled: false, macroRegistered: false }]) {
+        x.state.status = status;
+        await x.service.check('u1', { force: true });
+    }
+    x.state.status = { enabled: true, otherEnabled: false, macroRegistered: true };
+    x.state.macro = false; await x.service.check('u1', { force: true });
+    assert.equal(x.reads.length, 0); assert.equal(x.writes.length, 0);
+    x.state.macro = true; x.state.setting.moduleMemory = false; await x.service.check('u1', { force: true });
+    assert.equal(x.writes.length, 1, 'preset setting is independent of runtime memory generation');
+});
+test('revision conflict replans from fresh data and preserves concurrent edits', async t => {
+    const x = fixture(t); x.state.conflict = true;
+    await x.service.check('u1');
+    assert.equal(x.writes.length, 1);
+    assert.equal(x.rows.get('p0').prompt_order[0].id, 'concurrent');
+    assert.equal(x.rows.get('p0').cache_revision, 2);
+    assert.deepEqual(x.rows.get('p0').metadata, { keep: true });
+});
+test('pagination precedes writes, ownership writes are batched, checks coalesce to once a minute', async t => {
+    const x = fixture(t, 201);
+    await Promise.all([x.service.check('u1'), x.service.check('u1'), x.service.check('u1')]);
+    assert.deepEqual(x.reads.filter(r => r[0] === 'list').map(r => r[2]), [0, 200]);
+    assert.equal(x.writes.length, 201);
+    assert.equal(x.storageWrites.length, 2);
+    x.state.clock = 59999; await x.service.check('u1');
+    assert.equal(x.reads.filter(r => r[0] === 'list').length, 2);
+    x.state.clock = 60000; await x.service.check('u1');
+    assert.equal(x.writes.length, 201);
+    assert.equal(x.reads.filter(r => r[0] === 'list').length, 4);
+    assert.equal(x.reads.filter(r => r[0] === 'get').length, 201, 'unchanged presets need no additional detail reads');
+    assert.equal(x.f.calls.some(c => c.name.startsWith('chats.')), false);
+});
+test('unreadable ownership storage prevents preset changes', async t => {
+    const x = fixture(t);
+    x.f.files.set(`u1:${OWNED_BLOCKS_PATH}`, 'broken JSON');
+    await x.service.check('u1');
+    assert.equal(x.writes.length, 0);
+    assert.equal(x.f.files.get(`u1:${OWNED_BLOCKS_PATH}`), 'broken JSON');
+});
+test('targeted preset events batch duplicate notifications and failed writes remain removable', async t => {
+    const x = fixture(t, 2);
+    x.state.failWrite = true;
+    await x.service.check('u1');
+    assert.equal(x.writes.length, 0);
+    x.state.failWrite = false;
+    x.service.changed('u1', 'p1'); x.service.changed('u1', 'p1');
+    await new Promise(r => setTimeout(r, 300));
+    await x.service.check('u1');
+    assert.equal(x.writes.length, 1);
+    assert.equal(x.writes[0].id, 'p1');
+});
+
+test('targeted updates do not postpone the periodic discovery of presets created without events', async t => {
+    const x = fixture(t);
+    await x.service.check('u1');
+    x.state.clock = 59000;
+    x.service.changed('u1', 'p0');
+    await new Promise(r => setTimeout(r, 300));
+    x.rows.set('created', preset([], 'created'));
+    x.state.clock = 60000;
+    await x.service.check('u1');
+    assert.equal(x.writes.length, 2);
+    assert.equal(x.writes[1].id, 'created');
+});
+
+test('frontend status bridge uses fixed read-only endpoints, sends only flags and correlates user/request', async () => {
+    let frontendHandler, backendHandler;
+    const urls = [], messages = [];
+    const reader = createPresetStatusReader({
+        onFrontendMessage(fn) { backendHandler = fn; return () => {}; },
+        sendToFrontend(msg) { void frontendHandler(msg); },
+    });
+    const dispose = attachPresetStatusFrontend({
+        onBackendMessage(fn) { frontendHandler = fn; return () => {}; },
+        sendToBackend(msg) { messages.push(msg); backendHandler(msg, 'u2'); backendHandler(msg, 'u1'); },
+    }, { fetch: async (url, options) => {
+        urls.push(url); assert.equal(options.method, 'GET');
+        return { ok: true, json: async () => url.endsWith('spindle')
+            ? { extensions: [{ identifier: 'anon_memory_lv', enabled: true }, { identifier: 'memory_autoinject_lv', enabled: false }] }
+            : { categories: [{ category: 'extension:anon_memory_lv', macros: [{ name: 'memory_ledger' }] }] } };
+    } });
+    try {
+        assert.deepEqual(await reader.read('u1'), { enabled: true, otherEnabled: false, macroRegistered: true });
+        assert.deepEqual(urls, ['/api/v1/spindle', '/api/v1/macros']);
+        assert.equal(messages[0].type, 'memory-preset-ready');
+        assert.equal(messages[1].type, PRESET_STATUS_REQUEST);
+        assert.deepEqual(Object.keys(messages[1]).sort(), ['id', 'status', 'type']);
+    } finally { dispose(); reader.dispose(); }
+});
+test('backend wires startup, settings, drawer sync, preset event and default ON persistence', async t => {
+    const x = fixture(t);
+    const send = x.f.api.sendToFrontend;
+    x.f.api.sendToFrontend = (msg, userId) => {
+        if (msg.event === PRESET_STATUS_REQUEST) {
+            queueMicrotask(() => x.f.frontendHandler({ type: PRESET_STATUS_REQUEST, id: msg.id, status: x.state.status }, userId));
+        } else send(msg, userId);
+    };
+    const stop = start(x.f.api, { store: { debounceMs: 0 } }); t.after(stop);
+    assert.ok(x.f.handlers.get('PRESET_CHANGED').size);
+    assert.ok(x.f.sent.some(s => s.msg.event === 'memory-preset-connect'));
+    x.f.frontendHandler({ type: 'memory-preset-ready' }, 'u1');
+    for (let i = 0; i < 100 && !x.writes.length; i++) await new Promise(r => setTimeout(r, 5));
+    assert.equal(x.writes.length, 1, 'frontend connection runs startup insertion before settings are opened');
+    const current = await x.f.rpc('GET', 'ext/settings');
+    assert.equal(current.data.presetAutoInsert, true);
+    assert.equal(x.writes.length, 1);
+    await x.f.rpc('POST', 'ext/settings', { presetAutoInsert: false });
+    assert.deepEqual(ids(x.rows.get('p0').prompt_order), ['h']);
+    assert.equal(JSON.parse(x.f.files.get('u1:memory/settings.json')).presetAutoInsert, false);
+    await x.f.rpc('POST', 'ext/presets/sync');
+    assert.equal(x.writes.length, 2);
+});

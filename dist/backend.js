@@ -21051,12 +21051,234 @@ var require_hide_blocks = __commonJS(function(exports, module) {
 });
 
 // src/common/store.js
+var BROKEN_SUFFIX = ".broken-";
 function wrapHostError(error) {
   const text = String(error?.message || error || "");
   const m = text.match(/PERMISSION_DENIED:\s*([a-z_]+)/i);
   if (m)
     return Object.assign(new Error(`\uAD8C\uD55C "${m[1]}"\uC744(\uB97C) \uD5C8\uC6A9\uD574 \uC8FC\uC138\uC694. (\uD655\uC7A5 \uC124\uC815 > \uAD8C\uD55C)`), { code: "permission", permission: m[1] });
   return error instanceof Error ? error : new Error(text);
+}
+function createStore(api, { debounceMs = 500, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (id) => clearTimeout(id), now = () => new Date } = {}) {
+  const need = (userId) => {
+    if (typeof userId !== "string" || !userId)
+      throw new Error("userId required");
+    return userId;
+  };
+  const id = (userId, key) => `${userId}\x00${key}`;
+  const broken = new Map;
+  const pending = new Map;
+  const active = new Map;
+  const failures = new Map;
+  const tails = new Map;
+  function serial(k, fn) {
+    const job = (tails.get(k) || Promise.resolve()).catch(() => {}).then(fn);
+    tails.set(k, job);
+    job.finally(() => {
+      if (tails.get(k) === job)
+        tails.delete(k);
+    }).catch(() => {});
+    return job;
+  }
+  async function flushKey(userId, key) {
+    const k = id(need(userId), key);
+    while (pending.has(k) || tails.has(k)) {
+      const p = pending.get(k);
+      if (p) {
+        if (p.timer)
+          clearTimer(p.timer);
+        p._run();
+      }
+      await tails.get(k);
+    }
+    if (failures.has(k))
+      throw failures.get(k);
+  }
+  const stamp = () => now().toISOString().replace(/[:.]/g, "-");
+  async function readText(userId, key) {
+    need(userId);
+    const p = pending.get(id(userId, key));
+    if (p)
+      return typeof p.value === "string" ? p.value : JSON.stringify(p.value);
+    return readStoredText(userId, key);
+  }
+  async function readStoredText(userId, key) {
+    need(userId);
+    if (!await api.userStorage.exists(key, userId))
+      return null;
+    return api.userStorage.read(key, userId);
+  }
+  async function markBroken(userId, key, error, { raw = null, reason = "broken", replaceable = false } = {}) {
+    const k = id(userId, key);
+    if (broken.has(k))
+      return broken.get(k);
+    let backup = null;
+    if (raw !== null) {
+      backup = `${key}${BROKEN_SUFFIX}${stamp()}`;
+      try {
+        await api.userStorage.write(backup, raw, userId);
+      } catch {
+        backup = null;
+      }
+    }
+    const info = { key, backup, reason, error: String(error?.message || error).slice(0, 200), at: now().toISOString(), replaceable };
+    broken.set(k, info);
+    return info;
+  }
+  async function getJson(userId, key, fallback = null, { replaceable = false } = {}) {
+    need(userId);
+    const p = pending.get(id(userId, key));
+    if (p)
+      return structuredClone(p.value);
+    let raw;
+    try {
+      if (!await api.userStorage.exists(key, userId)) {
+        broken.delete(id(userId, key));
+        return fallback;
+      }
+      raw = await api.userStorage.read(key, userId);
+    } catch (error) {
+      await markBroken(userId, key, error, { replaceable });
+      return fallback;
+    }
+    try {
+      const value = JSON.parse(raw);
+      broken.delete(id(userId, key));
+      return value;
+    } catch (error) {
+      await markBroken(userId, key, error, { raw, replaceable });
+      return fallback;
+    }
+  }
+  async function supported(userId, key, stored, version) {
+    if (!stored)
+      return null;
+    if (stored.version === version)
+      return stored;
+    await markBroken(userId, key, Error(`\uC9C0\uC6D0\uD558\uC9C0 \uC54A\uB294 \uB370\uC774\uD130 \uBC84\uC804(${stored.version ?? "\uC5C6\uC74C"}, \uC774 \uD655\uC7A5\uC740 ${version})`), { raw: JSON.stringify(stored), reason: "version" });
+    return null;
+  }
+  const blocked = (userId, key) => {
+    const b = broken.get(id(userId, key));
+    return b && !b.replaceable ? b : null;
+  };
+  function guard(userId, key) {
+    const b = blocked(userId, key);
+    if (b) {
+      throw Object.assign(new Error(`\uAE30\uC5B5 \uD30C\uC77C(${key.split("/").pop()})\uC744 ${b.reason === "version" ? "\uC774 \uBC84\uC804\uC758 \uD655\uC7A5\uC774 \uBAA8\uB974\uB294 \uD615\uC2DD\uC774\uB77C" : "\uC190\uC0C1\uB418\uC5B4"} \uC77D\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uB36E\uC5B4\uC4F0\uC9C0 \uC54A\uB3C4\uB85D \uC800\uC7A5\uC744 \uBA48\uCDC4\uC2B5\uB2C8\uB2E4.${b.backup ? ` \uC6D0\uBCF8 \uBCF5\uC0AC\uBCF8: ${b.backup}.` : ""} \uD30C\uC77C\uC744 \uACE0\uCE58\uAC70\uB098 \uC9C0\uC6B4 \uB4A4 \uB2E4\uC2DC \uC2DC\uB3C4\uD574 \uC8FC\uC138\uC694.`), { code: "broken", key });
+    }
+  }
+  async function writeNow(userId, key, value) {
+    const text = typeof value === "string" ? value : JSON.stringify(value);
+    await api.userStorage.write(key, text, userId);
+    broken.delete(id(userId, key));
+  }
+  function setJson(userId, key, value, { immediate = false } = {}) {
+    need(userId);
+    guard(userId, key);
+    const k = id(userId, key);
+    let p = pending.get(k);
+    if (!p) {
+      p = { value, timer: null, waiters: [] };
+      pending.set(k, p);
+    }
+    p.value = value;
+    const promise = new Promise((resolve, reject) => p.waiters.push({ resolve, reject }));
+    if (p.timer) {
+      clearTimer(p.timer);
+      p.timer = null;
+    }
+    const perform = async () => {
+      pending.delete(k);
+      p.timer = null;
+      try {
+        await serial(k, () => writeNow(userId, key, p.value));
+        failures.delete(k);
+        for (const w of p.waiters)
+          w.resolve(true);
+      } catch (e) {
+        failures.set(k, wrapHostError(e));
+        for (const w of p.waiters)
+          w.reject(wrapHostError(e));
+      }
+    };
+    const run = () => {
+      const job = perform();
+      active.set(job, userId);
+      job.finally(() => active.delete(job));
+      return job;
+    };
+    if (immediate || debounceMs <= 0)
+      run();
+    else
+      p.timer = setTimer(run, debounceMs);
+    p._run = run;
+    return promise;
+  }
+  async function flush(userId = null) {
+    const jobs = [];
+    for (const [k, p] of [...pending]) {
+      if (userId && !k.startsWith(`${userId}\x00`))
+        continue;
+      if (p.timer) {
+        clearTimer(p.timer);
+        p.timer = null;
+      }
+      jobs.push(p._run());
+    }
+    await Promise.allSettled([...jobs, ...[...active].filter(([, owner]) => !userId || owner === userId).map(([job]) => job)]);
+    for (const [key, error] of failures)
+      if (!userId || key.startsWith(`${userId}\x00`))
+        throw error;
+  }
+  async function remove(userId, key) {
+    need(userId);
+    const p = pending.get(id(userId, key));
+    if (p?.timer)
+      clearTimer(p.timer);
+    pending.delete(id(userId, key));
+    broken.delete(id(userId, key));
+    failures.delete(id(userId, key));
+    for (const w of p?.waiters || [])
+      w.resolve(false);
+    try {
+      if (await api.userStorage.exists(key, userId))
+        await api.userStorage.delete(key, userId);
+    } catch {}
+  }
+  async function replaceRaw(userId, key, text) {
+    need(userId);
+    await flushKey(userId, key);
+    return serial(id(userId, key), async () => {
+      if (text == null) {
+        if (await api.userStorage.exists(key, userId))
+          await api.userStorage.delete(key, userId);
+      } else
+        await api.userStorage.write(key, text, userId);
+      broken.delete(id(userId, key));
+      failures.delete(id(userId, key));
+    });
+  }
+  const list = async (userId, prefix) => api.userStorage.list(prefix, need(userId));
+  const writeText = (userId, key, text) => setJson(userId, key, String(text), { immediate: true });
+  return {
+    replaceRaw,
+    flushKey,
+    getJson,
+    setJson,
+    readText,
+    readStoredText,
+    writeText,
+    remove,
+    list,
+    flush,
+    supported,
+    markBroken,
+    blocked,
+    guard,
+    brokenList: (userId) => [...broken.entries()].filter(([k]) => k.startsWith(`${userId}\x00`)).map(([, v]) => v),
+    hasPending: () => pending.size > 0
+  };
 }
 
 // src/common/host-settings.js
@@ -22583,7 +22805,7 @@ function createWorldRoom({ api, manager, host, log = () => {} }) {
 var TRANSLATOR_GLOSSARY_SOURCE = "\uBC88\uC5ED \uD504\uB9AC\uC14B\xB7\uB2E8\uC5B4\uC7A5";
 var MEMORY_MARKER = "[Memory: what the characters remember from earlier in this story";
 var RECALL_BUDGET_MS = 6000;
-var LV_KEYS = ["moduleMemory", "autoInject", "floatingButton", "interceptorBudgetMs", "window"];
+var LV_KEYS = ["moduleMemory", "autoInject", "floatingButton", "presetAutoInsert", "interceptorBudgetMs", "window"];
 function sanitize(text, max = 60000) {
   let out = String(text).replace(/\{\{/g, "{\u200B{").replace(/\}\}/g, "}\u200B}");
   if (out.length > max) {
@@ -22660,7 +22882,7 @@ function createManager({ api, log = () => {}, tunables = {}, version = "0", host
       handle: (frame) => router.handle(frame, userId),
       lvSettings: () => {
         const s = settings();
-        return { moduleMemory: s.moduleMemory !== false, autoInject: s.autoInject !== false, floatingButton: s.floatingButton !== false, interceptorBudgetMs: s.interceptorBudgetMs || RECALL_BUDGET_MS, window: s.window || 30 };
+        return { moduleMemory: s.moduleMemory !== false, autoInject: s.autoInject !== false, floatingButton: s.floatingButton !== false, presetAutoInsert: s.presetAutoInsert !== false, interceptorBudgetMs: s.interceptorBudgetMs || RECALL_BUDGET_MS, window: s.window || 30 };
       },
       saveLvSettings(body) {
         return u.run(() => {
@@ -22933,7 +23155,268 @@ function createReference({ api, manager, host, log = () => {}, allowed = ALLOWED
 }
 
 // src/version.js
-var VERSION = "1.6.0-lv.1";
+var VERSION = "1.6.0-lv.3-v1";
+
+// src/common/preset-auto-insert.js
+var MEMORY_CONTENT = "{{memory_ledger}}";
+var OWNED_BLOCKS_PATH = "preset-auto-insert.json";
+var OTHER_EXTENSION_NOTE = "\uC790\uB3D9 \uC8FC\uC785 \uD655\uC7A5\uC774 \uCF1C\uC838 \uC788\uC5B4 \uADF8\uCABD\uC774 \uB123\uC2B5\uB2C8\uB2E4. \uC774 \uAE30\uB2A5\uC744 \uC4F0\uB824\uBA74 \uADF8 \uD655\uC7A5\uC744 \uB044\uC138\uC694";
+var MACRO = /\{\{\s*(?:memory_ledger|\uAE30\uC5B5|memory)\s*\}\}/;
+function activeBlocks(blocks) {
+  const disabled = new Set(blocks.filter((b) => b.marker === "category" && b.enabled === false).map((b) => b.id));
+  let category = null;
+  return blocks.map((block, index) => {
+    if (block.marker === "category")
+      category = block.id;
+    else if (block.group !== undefined && block.group !== category)
+      category = null;
+    return { block, index, active: block.enabled !== false && !disabled.has(category) && !disabled.has(block.group) };
+  }).filter((b) => b.active);
+}
+function planPreset(preset, { enabled, owned = [], newId }) {
+  if (preset?.provider !== "loom" || !Array.isArray(preset.prompt_order))
+    return null;
+  const blocks = preset.prompt_order;
+  if (!enabled) {
+    const ids = new Set(owned);
+    const next = blocks.filter((b) => !(ids.has(b.id) && b.content === MEMORY_CONTENT));
+    return next.length === blocks.length ? null : next;
+  }
+  const active = activeBlocks(blocks);
+  if (active.some(({ block }) => MACRO.test(block.content || "")))
+    return null;
+  const history = active.find(({ block }) => block.marker === "chat_history");
+  let index = history?.index;
+  if (index === undefined) {
+    index = 0;
+    for (const entry of active) {
+      if (entry.block.role !== "system")
+        break;
+      index = entry.index + 1;
+    }
+  }
+  const block = {
+    id: newId,
+    name: "\uD83D\uDCDA Memory",
+    content: MEMORY_CONTENT,
+    role: "system",
+    enabled: true,
+    position: "pre_history",
+    depth: 0,
+    marker: null,
+    isLocked: false,
+    color: null,
+    injectionTrigger: [],
+    group: null
+  };
+  return [...blocks.slice(0, index), block, ...blocks.slice(index)];
+}
+var conflict = (e) => e?.code === "PRESET_REVISION_CONFLICT" || /changed since revision|PRESET_REVISION_CONFLICT/.test(e?.message || "");
+function createPresetAutoInsert({ api, settings, readStatus, macroRegistered, log = () => {}, now = Date.now }) {
+  const store = createStore(api, { debounceMs: 0 });
+  const users = new Map;
+  let alive = true;
+  const user = (id) => {
+    if (!users.has(id))
+      users.set(id, { tail: Promise.resolve(), lastCheck: -Infinity, note: "", timer: null, ids: new Set });
+    return users.get(id);
+  };
+  const permitted = () => api.permissions?.has?.("presets") === true && !!api.presets?.list && !!api.presets?.get && !!api.presets?.update;
+  async function run(userId, ids) {
+    const state = user(userId);
+    if (!ids)
+      state.lastCheck = now();
+    if (!alive)
+      return;
+    if (!permitted()) {
+      state.note = "\uD504\uB9AC\uC14B \uAD8C\uD55C(presets)\uC744 \uD5C8\uC6A9\uD558\uBA74 \uC790\uB3D9\uC73C\uB85C \uB123\uC744 \uC218 \uC788\uC5B4\uC694.";
+      return;
+    }
+    const status = await readStatus(userId);
+    if (status?.otherEnabled === true) {
+      state.note = OTHER_EXTENSION_NOTE;
+      return;
+    }
+    if (!status || status.enabled !== true || status.otherEnabled !== false) {
+      state.note = "\uD655\uC7A5 \uC0C1\uD0DC\uB97C \uD655\uC778\uD558\uC9C0 \uBABB\uD574 \uD504\uB9AC\uC14B \uBCC0\uACBD\uC744 \uAE30\uB2E4\uB9AC\uACE0 \uC788\uC5B4\uC694.";
+      return;
+    }
+    const s = await settings(userId);
+    const enabled = s.presetAutoInsert !== false;
+    if (enabled && (!macroRegistered() || status.macroRegistered !== true)) {
+      state.note = "\uAE30\uC5B5 \uB9E4\uD06C\uB85C \uB4F1\uB85D\uC744 \uD655\uC778\uD55C \uB4A4 \uC790\uB3D9\uC73C\uB85C \uB123\uC5B4\uC694.";
+      return;
+    }
+    state.note = "";
+    const saved = await store.getJson(userId, OWNED_BLOCKS_PATH, { version: 1, presets: {} });
+    store.guard(userId, OWNED_BLOCKS_PATH);
+    if (saved?.version !== 1 || !saved.presets || typeof saved.presets !== "object" || Array.isArray(saved.presets) || Object.values(saved.presets).some((v) => !Array.isArray(v) || v.some((id) => typeof id !== "string")))
+      throw Error("invalid ownership data");
+    const owned = structuredClone(saved);
+    const candidates = new Map((ids || (enabled ? [] : Object.keys(owned.presets))).map((id) => [id, null]));
+    if (!ids && enabled) {
+      for (let offset = 0;; offset += 200) {
+        const page = await api.presets.list({ userId, limit: 200, offset });
+        for (const p of page.data)
+          if (p.provider === "loom")
+            candidates.set(p.id, p);
+        if (page.data.length < 200 || offset + page.data.length >= page.total)
+          break;
+      }
+    }
+    const plans = [];
+    for (const [id, snapshot] of candidates) {
+      if (snapshot && !planPreset(snapshot, { enabled, owned: owned.presets[id], newId: "" }))
+        continue;
+      const preset = await api.presets.get(id, userId);
+      if (!preset) {
+        delete owned.presets[id];
+        continue;
+      }
+      if (preset && owned.presets[id]) {
+        const present = new Set(preset.prompt_order?.map((b) => b.id));
+        owned.presets[id] = owned.presets[id].filter((id) => present.has(id));
+        if (!owned.presets[id].length)
+          delete owned.presets[id];
+      }
+      const newId = globalThis.crypto.randomUUID();
+      const next = planPreset(preset, { enabled, owned: owned.presets[id], newId });
+      if (!next)
+        continue;
+      if (enabled)
+        owned.presets[id] = [...owned.presets[id] || [], newId];
+      plans.push({ id, preset, next, newId });
+    }
+    if (enabled && plans.length)
+      await store.setJson(userId, OWNED_BLOCKS_PATH, owned, { immediate: true });
+    let failed = false;
+    for (const plan of plans) {
+      for (let attempt = 0;attempt < 2; attempt++) {
+        if (!alive || !permitted())
+          return;
+        try {
+          if (attempt) {
+            plan.preset = await api.presets.get(plan.id, userId);
+            plan.next = planPreset(plan.preset, { enabled, owned: owned.presets[plan.id], newId: plan.newId });
+          }
+          if (plan.next)
+            await api.presets.update(plan.id, {
+              prompt_order: plan.next,
+              expected_cache_revision: plan.preset.cache_revision ?? 0
+            }, userId);
+          const present = new Set((plan.next || plan.preset?.prompt_order || []).map((b) => b.id));
+          owned.presets[plan.id] = (owned.presets[plan.id] || []).filter((id) => present.has(id));
+          if (!owned.presets[plan.id].length)
+            delete owned.presets[plan.id];
+          break;
+        } catch (e) {
+          if (conflict(e) && attempt === 0)
+            continue;
+          failed = true;
+          log("\uD504\uB9AC\uC14B \uC790\uB3D9 \uC0BD\uC785: \uC800\uC7A5\uD558\uC9C0 \uBABB\uD55C \uD504\uB9AC\uC14B\uC740 \uB2E4\uC74C \uD655\uC778 \uB54C \uB2E4\uC2DC \uC2DC\uB3C4\uD569\uB2C8\uB2E4.");
+          break;
+        }
+      }
+    }
+    if (plans.length || JSON.stringify(owned) !== JSON.stringify(saved))
+      await store.setJson(userId, OWNED_BLOCKS_PATH, owned, { immediate: true });
+    if (failed)
+      state.note = "\uC77C\uBD80 \uD504\uB9AC\uC14B\uC744 \uC800\uC7A5\uD558\uC9C0 \uBABB\uD588\uC5B4\uC694. \uB2E4\uC74C \uD655\uC778 \uB54C \uB2E4\uC2DC \uC2DC\uB3C4\uD574\uC694.";
+  }
+  function check(userId, { force = false, ids } = {}) {
+    if (!alive || typeof userId !== "string" || !userId)
+      return Promise.resolve();
+    const state = user(userId);
+    const job = state.tail.then(async () => {
+      if (!force && !ids && now() - state.lastCheck < 60000)
+        return;
+      try {
+        await run(userId, ids);
+      } catch {
+        state.note = "\uD504\uB9AC\uC14B \uC790\uB3D9 \uC0BD\uC785\uC744 \uC644\uB8CC\uD558\uC9C0 \uBABB\uD588\uC5B4\uC694. \uAD8C\uD55C\uACFC \uC800\uC7A5 \uC0C1\uD0DC\uB97C \uD655\uC778\uD574 \uC8FC\uC138\uC694.";
+      }
+    });
+    state.tail = job;
+    return job;
+  }
+  function changed(userId, id) {
+    if (!alive || !userId || typeof id !== "string")
+      return;
+    const state = user(userId);
+    state.ids.add(id);
+    if (state.timer)
+      return;
+    state.timer = setTimeout(() => {
+      state.timer = null;
+      const ids = [...state.ids];
+      state.ids.clear();
+      check(userId, { ids });
+    }, 250);
+  }
+  const interval = api.presets ? setInterval(() => {
+    for (const id of users.keys())
+      check(id);
+  }, 60000) : null;
+  interval?.unref?.();
+  return {
+    check,
+    changed,
+    note: (userId) => user(userId).note,
+    refresh: () => Promise.all([...users.keys()].map((id) => check(id, { force: true }))),
+    async dispose() {
+      alive = false;
+      clearInterval(interval);
+      for (const s of users.values())
+        clearTimeout(s.timer);
+      await Promise.all([...users.values()].map((s) => s.tail));
+    }
+  };
+}
+
+// src/common/preset-status.js
+var PRESET_STATUS_REQUEST = "memory-preset-status";
+function createPresetStatusReader(api, { timeoutMs = 1500 } = {}) {
+  const pending = new Map;
+  let alive = true;
+  const off = api.onFrontendMessage?.((msg, userId) => {
+    const p = pending.get(userId);
+    if (msg?.type !== PRESET_STATUS_REQUEST || !p || msg.id !== p.id)
+      return;
+    p.finish(msg.status);
+  });
+  return {
+    read(userId) {
+      if (pending.has(userId))
+        return pending.get(userId).promise;
+      if (!alive || !off)
+        return Promise.resolve(null);
+      const id = globalThis.crypto.randomUUID();
+      let resolve;
+      const promise = new Promise((r) => {
+        resolve = r;
+      });
+      const finish = (value) => {
+        clearTimeout(timer);
+        pending.delete(userId);
+        resolve(value);
+      };
+      const timer = setTimeout(() => finish(null), timeoutMs);
+      pending.set(userId, { id, promise, finish });
+      try {
+        api.sendToFrontend({ event: PRESET_STATUS_REQUEST, id }, userId);
+      } catch {
+        finish(null);
+      }
+      return promise;
+    },
+    dispose() {
+      alive = false;
+      off?.();
+      for (const p of pending.values())
+        p.finish(null);
+    }
+  };
+}
 
 // src/backend.js
 var MACRO_NAME = "memory_ledger";
@@ -22960,18 +23443,40 @@ function start(api, options = {}) {
   worldRoom.publish();
   disposers.push(() => worldRoom.dispose());
   const timers = manager.timers;
+  let macroOn = false;
+  const presetStatus = createPresetStatusReader(api);
+  const presetInsert = createPresetAutoInsert({
+    api,
+    log,
+    readStatus: (userId) => presetStatus.read(userId),
+    macroRegistered: () => macroOn,
+    settings: async (userId) => {
+      const um = manager.forUser(userId);
+      await um.ready();
+      return um.lvSettings();
+    }
+  });
+  disposers.push(api.onFrontendMessage?.((msg, userId) => {
+    if (msg?.type === "memory-preset-ready")
+      presetInsert.check(userId);
+  }));
+  try {
+    disposers.push(api.on("PRESET_CHANGED", (payload, userId) => presetInsert.changed(userId, payload?.id)));
+  } catch {}
   registerHostRoutes(router, host);
   router.add("GET", "chats/:id", async ({ userId, params }) => {
     const c = await host.rawChat(userId, params.id);
     return { id: c.id, name: c.name || "" };
   });
   manager.mount(router);
-  router.add("GET", "ext/info", async ({ userId }) => ({ version: VERSION, permissions: Object.fromEntries(["generation", "chats", "chat_mutation", "characters", "interceptor"].map((p) => [p, api.permissions?.has ? api.permissions.has(p) : true])), userId: !!userId, saveFailures: userId && manager.users.has(userId) ? manager.users.get(userId).saveFailures() : [] }));
+  router.add("GET", "ext/info", async ({ userId }) => ({ version: VERSION, permissions: Object.fromEntries(["generation", "chats", "chat_mutation", "characters", "interceptor", "presets"].map((p) => [p, api.permissions?.has ? api.permissions.has(p) : true])), userId: !!userId, saveFailures: userId && manager.users.has(userId) ? manager.users.get(userId).saveFailures() : [] }));
   router.add("POST", "ext/settings", async ({ userId, body }) => {
     const um = manager.forUser(userId);
     await um.ready();
     const next = await um.saveLvSettings(body);
     await um.flush();
+    if ("presetAutoInsert" in (body || {}))
+      await presetInsert.check(userId, { force: true });
     return { settings: next };
   });
   router.add("GET", "ext/meter/:id", async ({ userId, params }) => {
@@ -23009,11 +23514,16 @@ function start(api, options = {}) {
     const um = manager.forUser(userId);
     await um.ready();
     const s = um.lvSettings();
-    return { ...s, windowInfo: await um.windowInfo() };
+    await presetInsert.check(userId);
+    return { ...s, presetAutoInsertNote: presetInsert.note(userId), windowInfo: await um.windowInfo() };
+  });
+  router.add("POST", "ext/presets/sync", async ({ userId }) => {
+    await presetInsert.check(userId, { force: true });
+    return { note: presetInsert.note(userId) };
   });
   disposers.push(router.attach(api));
   const injector = createInjector({ manager, log });
-  let offInterceptor = null, offEnded = null, offForked = null, macroOn = false, offPerm = null, offCommands = null, offChat = null;
+  let offInterceptor = null, offEnded = null, offForked = null, offPerm = null, offCommands = null, offChat = null;
   function wire() {
     if (!offInterceptor && (!api.permissions?.has || api.permissions.has("interceptor"))) {
       try {
@@ -23126,11 +23636,15 @@ function start(api, options = {}) {
   }
   wire();
   try {
+    api.sendToFrontend({ event: "memory-preset-connect" });
+  } catch {}
+  try {
     offPerm = api.permissions?.onChanged?.((detail) => {
       if (detail?.permission === "embeddings")
         for (const um of manager.users.values())
           um.resetEmbeddings?.();
       wire();
+      presetInsert.refresh();
     });
   } catch {}
   try {
@@ -23146,6 +23660,8 @@ function start(api, options = {}) {
     log(`commands: ${e?.message || e}`);
   }
   return async () => {
+    presetStatus.dispose();
+    await presetInsert.dispose();
     for (const d of [offInterceptor, offEnded, offForked, offChat, offPerm, offCommands, ...offMessages, ...disposers]) {
       try {
         d?.();

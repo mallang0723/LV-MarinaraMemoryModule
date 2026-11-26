@@ -9,6 +9,8 @@ import { createManager, MEMORY_MARKER } from './adapter/manager.js';
 import { createReference } from './adapter/reference.js';
 import { createWorldRoom } from './adapter/world-archive.js';
 import { VERSION } from './version.js';
+import { createPresetAutoInsert } from './common/preset-auto-insert.js';
+import { createPresetStatusReader } from './common/preset-status.js';
 
 export const MACRO_NAME = 'memory_ledger';   // the macro lexer only knows [a-zA-Z0-9_-] names (src/macros/MacroLexer.ts:136), so no {{기억}}
 export const COMMANDS = [
@@ -31,17 +33,30 @@ export function start(api, options = {}) {
     worldRoom.publish();   // `anon_memory_lv.world-room`: enabled / story date / memory language for the 세계관 설정집 (see adapter/world-archive.js)
     disposers.push(() => worldRoom.dispose());
     const timers = manager.timers;
+    let macroOn = false;
+    const presetStatus = createPresetStatusReader(api);
+    const presetInsert = createPresetAutoInsert({ api, log, readStatus: userId => presetStatus.read(userId),
+        macroRegistered: () => macroOn,
+        settings: async userId => { const um = manager.forUser(userId); await um.ready(); return um.lvSettings(); },
+    });
+    disposers.push(api.onFrontendMessage?.((msg, userId) => {
+        if (msg?.type === 'memory-preset-ready') void presetInsert.check(userId);
+    }));
+    // This host emits PRESET_CHANGED for writes; the minute check also covers
+    // creation/import paths that omit the event and older host versions.
+    try { disposers.push(api.on('PRESET_CHANGED', (payload, userId) => presetInsert.changed(userId, payload?.id))); } catch { /* periodic fallback */ }
 
     registerHostRoutes(router, host);
     // The 세계관 tab asks the host for the room's name (the original's GET /api/chats/:id; only `name` is used).
     router.add('GET', 'chats/:id', async ({ userId, params }) => { const c = await host.rawChat(userId, params.id); return { id: c.id, name: c.name || '' }; });
     manager.mount(router);
-    router.add('GET', 'ext/info', async ({ userId }) => ({ version: VERSION, permissions: Object.fromEntries(['generation', 'chats', 'chat_mutation', 'characters', 'interceptor'].map(p => [p, api.permissions?.has ? api.permissions.has(p) : true])), userId: !!userId, saveFailures: userId && manager.users.has(userId) ? manager.users.get(userId).saveFailures() : [] }));
+    router.add('GET', 'ext/info', async ({ userId }) => ({ version: VERSION, permissions: Object.fromEntries(['generation', 'chats', 'chat_mutation', 'characters', 'interceptor', 'presets'].map(p => [p, api.permissions?.has ? api.permissions.has(p) : true])), userId: !!userId, saveFailures: userId && manager.users.has(userId) ? manager.users.get(userId).saveFailures() : [] }));
     router.add('POST', 'ext/settings', async ({ userId, body }) => {
         const um = manager.forUser(userId);
         await um.ready();
         const next = await um.saveLvSettings(body);
         await um.flush();
+        if ('presetAutoInsert' in (body || {})) await presetInsert.check(userId, { force: true });
         return { settings: next };
     });
     // Token meter of one room (numbers only): the last injection and the memory-model call totals; reset clears the totals.
@@ -66,12 +81,17 @@ export function start(api, options = {}) {
         const um = manager.forUser(userId);
         await um.ready();
         const s = um.lvSettings();
-        return { ...s, windowInfo: await um.windowInfo() };
+        await presetInsert.check(userId);
+        return { ...s, presetAutoInsertNote: presetInsert.note(userId), windowInfo: await um.windowInfo() };
+    });
+    router.add('POST', 'ext/presets/sync', async ({ userId }) => {
+        await presetInsert.check(userId, { force: true });
+        return { note: presetInsert.note(userId) };
     });
     disposers.push(router.attach(api));
 
     const injector = createInjector({ manager, log });
-    let offInterceptor = null, offEnded = null, offForked = null, macroOn = false, offPerm = null, offCommands = null, offChat = null;
+    let offInterceptor = null, offEnded = null, offForked = null, offPerm = null, offCommands = null, offChat = null;
 
     function wire() {
         // the interceptor needs the `interceptor` permission; it can be granted after the extension started
@@ -149,7 +169,9 @@ export function start(api, options = {}) {
         try { offMessages.push(api.on(type, (payload, userId) => { try { if (userId && manager.users.has(userId)) manager.users.get(userId).onMessage(type, payload); } catch (e) { log(`${type}: ${e?.message || e}`); } })); } catch (e) { log(`${type}: ${e?.message || e}`); }
     }
     wire();
-    try { offPerm = api.permissions?.onChanged?.(detail => { if (detail?.permission === 'embeddings') for (const um of manager.users.values()) um.resetEmbeddings?.(); wire(); }); } catch { /* optional */ }
+    // Reconnect an already mounted frontend after a backend-only restart.
+    try { api.sendToFrontend({ event: 'memory-preset-connect' }); } catch { /* frontend startup will announce itself */ }
+    try { offPerm = api.permissions?.onChanged?.(detail => { if (detail?.permission === 'embeddings') for (const um of manager.users.values()) um.resetEmbeddings?.(); wire(); void presetInsert.refresh(); }); } catch { /* optional */ }
 
     // Ctrl+K: the host passes the invoking user to the worker message but not to the handler (worker-runtime.ts:5195-5200),
     // so the backend only broadcasts "command X in chat Y" and each frontend acts if it is looking at that chat.
@@ -161,6 +183,8 @@ export function start(api, options = {}) {
     } catch (e) { log(`commands: ${e?.message || e}`); }
 
     return async () => {
+        presetStatus.dispose();
+        await presetInsert.dispose();
         for (const d of [offInterceptor, offEnded, offForked, offChat, offPerm, offCommands, ...offMessages, ...disposers]) { try { d?.(); } catch { /* ignore */ } }
         try { api.unregisterMacro?.(MACRO_NAME); } catch { /* ignore */ }
         try { await manager.dispose(); } catch { /* ignore */ }

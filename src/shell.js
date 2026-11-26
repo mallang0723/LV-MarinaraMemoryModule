@@ -91,6 +91,8 @@ export function createShell(ctx, { link, getChatId, openMemory, isOpen, setFloat
                 el('h2', { text: '설정' }),
                 el('p', { class: 'am-hint', text: ext?.windowInfo?.label || '창 크기 확인 중' }),
                 switchRow('떠다니는 버튼 표시', ext?.floatingButton !== false, v => saveExt({ floatingButton: v }), '꺼도 입력창 메뉴의 기억 서재와 서랍의 기억 탭에서 열 수 있어요.'),
+                switchRow('프리셋에 자동으로 넣기', ext?.presetAutoInsert !== false, v => saveExt({ presetAutoInsert: v }), '내 Loom 프리셋에 📚 Memory 블록을 넣어요. 확장을 지우거나 끄기 전에 이 설정을 먼저 끄세요.'),
+                ext?.presetAutoInsertNote ? el('p', { class: 'am-hint', text: ext.presetAutoInsertNote }) : null,
                 switchRow('기억 서재 사용', ext ? ext.moduleMemory !== false : true, v => saveExt({ moduleMemory: v }), '끄면 어느 방에서도 기억을 넣지도, 갱신하지도 않아요.'),
                 switchRow('프롬프트에 자동으로 넣기', ext ? ext.autoInject !== false : true, v => saveExt({ autoInject: v }), `프리셋에 {{memory_ledger}} 매크로를 넣어 쓰면 이 칸을 꺼도 돼요. 매크로를 넣어 두면 그 자리의 내용이 최신으로 바뀌어요.`),
                 el('label', { class: 'am-field' }, '기억 주입에 쓸 수 있는 시간', budget),
@@ -127,7 +129,10 @@ export function createShell(ctx, { link, getChatId, openMemory, isOpen, setFloat
             openEntry = press;
             memRoot = el('div', { class: 'am-drawer' });
             tab.root.replaceChildren(memRoot);
-            if (typeof tab.onActivate === 'function') return tab.onActivate(() => refresh());
+            if (typeof tab.onActivate === 'function') return tab.onActivate(async () => {
+                await safe(() => link.call('POST', 'ext/presets/sync'));
+                await refresh();
+            });
         },
     }));
     paint();

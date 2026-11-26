@@ -82,6 +82,29 @@ function settingsShell(link) {
     };
 }
 
+test('preset insertion toggle sits beside floating button, saves OFF and shows the status note', async () => {
+    let saved = {};
+    const note = '자동 주입 확장이 켜져 있어 그쪽이 넣습니다. 이 기능을 쓰려면 그 확장을 끄세요';
+    const link = { onEvent: () => () => {}, call: async (method, path, body) => {
+        if (path !== 'ext/settings') return {};
+        if (method === 'POST') { saved = { ...saved, ...body }; return { settings: saved }; }
+        return { ...saved, presetAutoInsertNote: note };
+    } };
+    const h = settingsShell(link);
+    const nodes = node => [node, ...(node.children || []).flatMap(nodes)];
+    try {
+        await h.shell.refresh();
+        const labels = nodes(h.root).filter(n => n.tag === 'label' && n.children[0]?.tag === 'input');
+        assert.equal(labels[0].children[1].textContent, '떠다니는 버튼 표시');
+        assert.equal(labels[1].children[1].textContent, '프리셋에 자동으로 넣기');
+        assert.equal(labels[1].children[0].checked, true);
+        assert.ok(nodes(h.root).some(n => n.textContent === note));
+        labels[1].children[0].checked = false;
+        await labels[1].children[0].change();
+        assert.equal(saved.presetAutoInsert, false);
+    } finally { h.shell.dispose(); }
+});
+
 test('floating button defaults on, hides immediately, reloads off and leaves both entries usable', async () => {
     let saved = {}, finishSave;
     const link = {
