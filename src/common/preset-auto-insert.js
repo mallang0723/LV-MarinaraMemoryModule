@@ -18,6 +18,18 @@ function activeBlocks(blocks) {
     }).filter(b => b.active);
 }
 
+// Match LoomBuilder's inferGroupAtIndex: explicit null means ungrouped;
+// legacy blocks without group inherit the preceding category marker.
+function groupAtIndex(blocks, index) {
+    const target = blocks[index];
+    if (!target || target.marker === 'category') return null;
+    if (target.group !== undefined) return target.group ?? null;
+    for (let i = index - 1; i >= 0; i--) {
+        if (blocks[i].marker === 'category') return blocks[i].id;
+    }
+    return null;
+}
+
 export function planPreset(preset, { enabled, owned = [], newId }) {
     if ((preset?.provider !== 'loom' && preset?.engine !== 'loom') || !Array.isArray(preset.prompt_order)) return null;
     const blocks = preset.prompt_order;
@@ -26,6 +38,10 @@ export function planPreset(preset, { enabled, owned = [], newId }) {
         const next = blocks.filter(b => !(ids.has(b.id) && b.content === MEMORY_CONTENT));
         return next.length === blocks.length ? null : next;
     }
+    const ownedIds = new Set(owned);
+    // Disabling our block is a user choice, including when its text was edited.
+    // An exact macro block also counts as present without ownership or activation.
+    if (blocks.some(b => b.content === MEMORY_CONTENT || (b.enabled === false && ownedIds.has(b.id)))) return null;
     const active = activeBlocks(blocks);
     if (active.some(({ block }) => MACRO.test(block.content || ''))) return null;
     const history = active.find(({ block }) => block.marker === 'chat_history');
@@ -37,8 +53,13 @@ export function planPreset(preset, { enabled, owned = [], newId }) {
             index = entry.index + 1;
         }
     }
+    // Use the block immediately below the insertion point (Chat History when
+    // available); at the end, continue the final block's category.
+    const anchorIndex = Math.min(index, blocks.length - 1);
+    const group = index === blocks.length && blocks[anchorIndex]?.marker === 'category'
+        ? blocks[anchorIndex].id : groupAtIndex(blocks, anchorIndex);
     const block = { id: newId, name: '📚 Memory', content: MEMORY_CONTENT, role: 'system', enabled: true,
-        position: 'pre_history', depth: 0, marker: null, isLocked: false, color: null, injectionTrigger: [], group: null };
+        position: 'pre_history', depth: 0, marker: null, isLocked: false, color: null, injectionTrigger: [], group };
     return [...blocks.slice(0, index), block, ...blocks.slice(index)];
 }
 

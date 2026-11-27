@@ -23155,7 +23155,7 @@ function createReference({ api, manager, host, log = () => {}, allowed = ALLOWED
 }
 
 // src/version.js
-var VERSION = "1.6.0-lv.4-v1";
+var VERSION = "1.6.0-lv.4-v2";
 
 // src/shim/marinara.js
 function uid(ctx) {
@@ -23184,6 +23184,18 @@ function activeBlocks(blocks) {
     return { block, index, active: block.enabled !== false && !disabled.has(category) && !disabled.has(block.group) };
   }).filter((b) => b.active);
 }
+function groupAtIndex(blocks, index) {
+  const target = blocks[index];
+  if (!target || target.marker === "category")
+    return null;
+  if (target.group !== undefined)
+    return target.group ?? null;
+  for (let i = index - 1;i >= 0; i--) {
+    if (blocks[i].marker === "category")
+      return blocks[i].id;
+  }
+  return null;
+}
 function planPreset(preset, { enabled, owned = [], newId }) {
   if (preset?.provider !== "loom" && preset?.engine !== "loom" || !Array.isArray(preset.prompt_order))
     return null;
@@ -23193,6 +23205,9 @@ function planPreset(preset, { enabled, owned = [], newId }) {
     const next = blocks.filter((b) => !(ids.has(b.id) && b.content === MEMORY_CONTENT));
     return next.length === blocks.length ? null : next;
   }
+  const ownedIds = new Set(owned);
+  if (blocks.some((b) => b.content === MEMORY_CONTENT || b.enabled === false && ownedIds.has(b.id)))
+    return null;
   const active = activeBlocks(blocks);
   if (active.some(({ block }) => MACRO.test(block.content || "")))
     return null;
@@ -23206,6 +23221,8 @@ function planPreset(preset, { enabled, owned = [], newId }) {
       index = entry.index + 1;
     }
   }
+  const anchorIndex = Math.min(index, blocks.length - 1);
+  const group = index === blocks.length && blocks[anchorIndex]?.marker === "category" ? blocks[anchorIndex].id : groupAtIndex(blocks, anchorIndex);
   const block = {
     id: newId,
     name: "\uD83D\uDCDA Memory",
@@ -23218,7 +23235,7 @@ function planPreset(preset, { enabled, owned = [], newId }) {
     isLocked: false,
     color: null,
     injectionTrigger: [],
-    group: null
+    group
   };
   return [...blocks.slice(0, index), block, ...blocks.slice(index)];
 }

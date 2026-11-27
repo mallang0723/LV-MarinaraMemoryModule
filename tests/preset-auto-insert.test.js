@@ -28,6 +28,36 @@ test('placement: directly above Chat History, even after non-system blocks', () 
     assert.equal(next[1].name, '📚 Memory');
     assert.equal(next[1].content, MEMORY_CONTENT);
 });
+test('Default-like preset keeps Memory, Chat History and Example Messages in their category', () => {
+    // Default ships without group; Loom also saves normalized explicit groups.
+    for (const group of [undefined, 'persona']) {
+        const blocks = [block('s', { group: null }), block('persona', { name: 'Persona and scenario', marker: 'category' }),
+            block('description', { group }), block('h', { name: 'Chat History', marker: 'chat_history', group }),
+            block('examples', { name: 'Example Messages', group }), block('next-category', { marker: 'category' })];
+        const before = structuredClone(blocks);
+        const next = insert(blocks);
+        assert.deepEqual(ids(next), ['s', 'persona', 'description', 'new', 'h', 'examples', 'next-category']);
+        assert.equal(next[3].group, 'persona');
+        assert.deepEqual(next.filter(b => b.id !== 'new'), before);
+        assert.deepEqual(blocks, before, 'planning leaves the source untouched');
+    }
+});
+test('placement inherits adjacent groups and respects explicit null and category boundaries', () => {
+    const category = block('cat', { marker: 'category' });
+    const cases = [
+        [[category, block('h', { marker: 'chat_history', group: null })], null],
+        [[category, block('s', { group: 'cat' }), block('u', { role: 'user', group: 'cat' })], 'cat'],
+        [[category, block('s'), block('u', { role: 'user' })], 'cat'],
+        [[category, block('s', { group: 'cat' }), block('u', { role: 'user', group: null })], null],
+        [[block('u', { role: 'user', group: 'cat' })], 'cat'],
+        [[category, block('s', { group: 'cat' })], 'cat'],
+        [[category, block('s')], 'cat'],
+        [[category], 'cat'],
+        [[block('s'), block('off-cat', { marker: 'category', enabled: false })], null],
+        [[], null],
+    ];
+    for (const [blocks, group] of cases) assert.equal(insert(blocks).find(b => b.id === 'new').group, group);
+});
 test('placement: end of leading system run, with no extra placement rule', () => {
     assert.deepEqual(ids(insert([block('a'), block('b'), block('u', { role: 'user' }), block('z')])), ['a', 'b', 'new', 'u', 'z']);
     assert.deepEqual(ids(insert([block('a'), block('b')])), ['a', 'b', 'new']);
@@ -36,14 +66,29 @@ test('placement: very top when the first active block is not system, or preset i
     assert.deepEqual(ids(insert([block('u', { role: 'user' }), block('z')])), ['new', 'u', 'z']);
     assert.deepEqual(ids(insert([])), ['new']);
 });
-test('disabled blocks and categories are absent for placement and macro detection', () => {
-    const blocks = [block('s'), block('off', { enabled: false, role: 'user', content: MEMORY_CONTENT }),
+test('disabled blocks and categories are absent for placement and embedded macro detection', () => {
+    const blocks = [block('s'), block('off', { enabled: false, role: 'user', content: `before ${MEMORY_CONTENT}` }),
         block('cat', { marker: 'category', enabled: false }), block('h', { marker: 'chat_history', group: 'cat' }),
         block('m', { content: '{{memory}}', group: 'cat' }), block('u', { role: 'user', group: null })];
     const next = insert(blocks);
     assert.deepEqual(ids(next), ['s', 'new', 'off', 'cat', 'h', 'm', 'u']);
     // Explicit group:null exits the disabled category, including our own block.
     assert.equal(insert([block('cat', { marker: 'category', enabled: false }), block('m', { group: null, content: MEMORY_CONTENT })]), null);
+});
+test('exact macro blocks count as present even when disabled or in a disabled category', () => {
+    for (const enabled of [true, false]) {
+        assert.equal(insert([block('m', { enabled, content: MEMORY_CONTENT })]), null);
+        assert.equal(insert([block('cat', { marker: 'category', enabled: false }),
+            block('m', { enabled, group: 'cat', content: MEMORY_CONTENT })]), null);
+    }
+});
+test('a disabled tracked block suppresses insertion even after its content was edited', () => {
+    const row = preset([block('ours', { enabled: false, content: 'edited by user' }), block('h', { marker: 'chat_history' })]);
+    assert.equal(planPreset(row, { enabled: true, owned: ['ours'], newId: 'new' }), null);
+    assert.ok(planPreset(row, { enabled: true, owned: ['missing'], newId: 'new' }), 'untracked disabled text does not suppress insertion');
+    for (const content of ['{{memory}}', '{{기억}}', `before ${MEMORY_CONTENT} after`]) {
+        assert.ok(insert([block('off', { enabled: false, content })]), 'only enabled embedded or alias macros suppress insertion');
+    }
 });
 test('any enabled macro anywhere suppresses insertion, including category content and aliases', () => {
     for (const macro of ['{{memory_ledger}}', '{{기억}}', '{{memory}}']) {
@@ -162,6 +207,29 @@ test('insertion preserves moved blocks and OFF defers while the other extension 
     await x.service.check('u1', { force: true });
     assert.equal(x.writes.length, 2);
     assert.deepEqual(ids(x.rows.get('p0').prompt_order), ['h']);
+});
+test('disabled inserted block survives discovery, targeted checks and restart without duplication; OFF removes only ours', async t => {
+    const x = fixture(t);
+    await x.service.check('u1');
+    const row = x.rows.get('p0');
+    const ours = row.prompt_order[0];
+    ours.enabled = false;
+    row.cache_revision++;
+    const disabled = structuredClone(row);
+    await x.service.check('u1', { force: true });
+    await x.service.check('u1', { ids: ['p0'] });
+    await x.service.dispose();
+    const restarted = x.create(); t.after(() => restarted.dispose());
+    await restarted.check('u1');
+    assert.equal(x.writes.length, 1);
+    assert.deepEqual(x.rows.get('p0'), disabled);
+    assert.deepEqual(JSON.parse(x.f.files.get(`u1:${OWNED_BLOCKS_PATH}`)).presets.p0, [ours.id]);
+
+    row.prompt_order.push(block('manual-disabled', { content: MEMORY_CONTENT, enabled: false }));
+    x.state.setting.presetAutoInsert = false;
+    await restarted.check('u1', { force: true });
+    assert.equal(x.writes.length, 2);
+    assert.deepEqual(ids(x.rows.get('p0').prompt_order), ['h', 'manual-disabled']);
 });
 test('OFF after restart uses per-user durable ownership and preserves modified or manually added blocks', async t => {
     const x = fixture(t, 2);
