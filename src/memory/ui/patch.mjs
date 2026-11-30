@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { replaceAnchor, replaceRange } from '../../patch-util.mjs';
 
-export const RUNTIME_SHA256 = '853a246caded118b460923dcd250b5b29f78651d6d98a0bc295e9de77afde8dc';
+export const RUNTIME_SHA256 = 'd61b858b3746c9c2b1da29ea16b2122904fa6c89f5f8f0113d4df9a75ac727d3';
 export const WORLD_PANEL_SHA256 = 'b4152beb432f694326aa9d040767de1683ae52cb577d13440290385df45182e3';
 
 export function patchMemory({ runtime, uiCss, themeCss, version, worldPanel = '' }) {

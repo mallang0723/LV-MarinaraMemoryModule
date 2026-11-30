@@ -117,6 +117,9 @@ export function start(api, options = {}) {
             // NOTE: if another extension (e.g. LV-AnonMemory) already owns {{memory_ledger}}, the host refuses the second owner by returning
             // false inside the host (MacroRegistry.registerMacro); the worker gets no error, so this cannot be detected from here.
         }
+        // Upstream 0.39.1 recovers after a browser SSE disconnect. Here the backend's GENERATION_ENDED event
+        // drives the same processChat(reason: 'reply') path independently of the frontend connection;
+        // refreshTail also recovers a saved reply whose message event was missed.
         // GENERATION_ENDED is refused silently without `generation`; wire it again when that is granted
         if (!offEnded && (!api.permissions?.has || api.permissions.has('generation'))) {
             offEnded = api.on('GENERATION_ENDED', (payload, userId) => {

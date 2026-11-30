@@ -1,4 +1,4 @@
-// Upstream 32f72b9, MIT tlsiddl; only import paths adapted for the Lumiverse port.
+// Upstream 3087e72, MIT tlsiddl; import paths adapted for the Lumiverse port.
 // node --test tests/test-speech-marks.cjs
 // 페르소나 말 표시: marks around the user's character's words that stand for a language ("…" English, […] Italian),
 // rules that change from a message on, lines saved with their language, and the language said in the memory.
@@ -30,8 +30,8 @@ test('the user\'s bracketed words are read as speech, each line with the languag
     { id: 'c', number: 12, role: 'user', speaker: 'Mina', content: '"Andiamo." [가자.]' },
   ];
   const [a, b, c] = L.prepareMessages(rows, { speechMarks: RULES });
-  assert.deepEqual(a.sentences, ['미나가 웃었다.', '"오늘은 바다 가자."', '(가자!)', '"좋아, 가 보자. 근데 비 오면?"', '[ooc: 잠깐 쉬어요]'], 'one bracketed line stays one line; an OOC note is left alone');
-  assert.deepEqual(a.speechLangs, [null, 'en', null, 'it', null]);
+  assert.deepEqual(a.sentences, ['미나가 웃었다.', '"오늘은 바다 가자."', '(가자!)', '"좋아, 가 보자. 근데 비 오면?"'], 'inline OOC is excluded while spoken brackets stay');
+  assert.deepEqual(a.speechLangs, [null, 'en', null, 'it']);
   assert.equal(b.speechLangs, undefined, 'a reply keeps its own way of writing');
   assert.deepEqual(b.sentences, L.prepareMessages(rows)[1].sentences, 'read exactly as with no rules');
   assert.deepEqual(c.speechLangs, ['it', 'en'], 'from message 10 the marks mean the other languages');
@@ -86,7 +86,7 @@ test('the memory says the language: in Korean, and in an English or Chinese memo
 });
 
 test('the library edits the rules in 설정 → 언어 and shows each line\'s language', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../../src/memory/ui/runtime.orig.js'), 'utf8').split('\r\n').join('\n');
+  const source = require('../upstream-ui.cjs')().split('\r\n').join('\n');
   assert.match(source, /\$\{roomWriteLanguagePicker\(\)\}\n\s+(?:\$\{setupPaper\(\)\}\n\s+)?\$\{speechMarksPaper\(\)\}/);
   for (const act of ['speechRowAdd', 'speechRowRemove', 'speechSave']) assert.match(source, new RegExp(`case '${act}':`));
   assert.match(source, /api\('POST', `\/chats\/\$\{chat\}\/speech-marks`, \{ rules:/);

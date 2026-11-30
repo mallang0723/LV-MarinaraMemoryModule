@@ -1,4 +1,4 @@
-// Upstream 32f72b9, MIT tlsiddl; only import paths adapted for the Lumiverse port.
+// Upstream 3087e72, MIT tlsiddl; import paths adapted for the Lumiverse port.
 'use strict';
 // OOC (talk outside the story): marked, left out of scenes, facts, quotes and notes; the plans decided there become
 // 작가 계획 (an author's plan: a secret no character knows, labelled as such in the reply). (Invented names.)
@@ -31,6 +31,27 @@ const story = [
   { id: 'a10', number: 10, role: 'assistant', speaker: 'Viktor', content: 'He was. "Where else would I be," Viktor said.' },
 ];
 const prepared = () => L.markOoc(L.prepareMessages(story.map((m) => ({ ...m }))));
+
+test('inline author notes are removed from user story without changing the original fingerprint', () => {
+  const content = '미나가 문을 열었다. (OOC: 기록하지 마 (비밀)) [ooc: 지시] ((작가 메모)) 빅터가 웃었다.';
+  const row = { id: 'inline', number: 1, role: 'user', speaker: 'Mina', content };
+  const [m] = L.markOoc(L.prepareMessages([row]));
+  assert.match(m.content, /미나가 문을 열었다/); assert.match(m.content, /빅터가 웃었다/);
+  assert.doesNotMatch(m.content, /OOC|기록하지|지시|작가 메모/i); assert.ok(!m.ooc);
+  assert.equal(m.h, L.hashText(content));
+  const scenePrompt = S.buildScenePrompt(S.emptyStore(), [m], 1, null, {});
+  const ledgerPrompt = L.buildPrompt(L.emptyLedger(), [m]);
+  assert.doesNotMatch(scenePrompt[1].content, /기록하지|작가 메모/);
+  assert.doesNotMatch(ledgerPrompt[1].content, /기록하지|작가 메모/);
+  assert.match(scenePrompt[0].content, /메시지 중간의.*OOC/);
+  assert.match(ledgerPrompt[0].content, /메시지 중간의.*OOC/);
+  const [whole] = L.markOoc(L.prepareMessages([{ ...row, content: '[OOC: 그대로] 이야기' }]));
+  assert.ok(whole.ooc); assert.match(whole.content, /그대로/);
+  const [unclosed] = L.prepareMessages([{ ...row, content: '이야기 (OOC: 닫히지 않음' }]);
+  assert.match(unclosed.content, /닫히지 않음/);
+  const [assistant] = L.prepareMessages([{ ...row, role: 'assistant' }]);
+  assert.match(assistant.content, /기록하지/);
+});
 
 test('marking: an OOC direction alone; an OOC talk with its answers and dialogue-free follow-ups; hand-set marks win', () => {
   assert.deepEqual(prepared().map((m) => !!m.ooc), [false, false, true, false, true, true, true, true, false, false]);
@@ -108,7 +129,7 @@ test('service: chat messages carry the marks; the library lists them and saves h
 });
 
 test('library: 작가 계획 has its own group and pill; the OOC list loads on demand and can set marks', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../../src/memory/ui/runtime.orig.js'), 'utf8').replace(/\r\n/g, '\n');
+  const source = require('../upstream-ui.cjs')().replace(/\r\n/g, '\n');
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const start = source.indexOf('  function oocPaper(');
   const paper = (list) => vm.runInNewContext(`(${source.slice(start, source.indexOf('\n  }\n', start) + 4).trim()})`, { esc, room: 'r', oocRoom: list ? 'r' : '', oocList: list, openLists: new Set() })();
@@ -169,7 +190,7 @@ test('a plan keeps a hidden line with no answer; old plans get one from one call
   assert.equal(X.planAnswersOn('pa1'), true);
   assert.deepEqual(await handlers['POST /chats/:id/plan-answers']({ params: { id: 'pa1' }, body: { on: false } }, reply), { planAnswers: false });
   // The library: the switch and the hidden line in the plan's edit form.
-  const source = fs.readFileSync(path.join(__dirname, '../../src/memory/ui/runtime.orig.js'), 'utf8');
+  const source = require('../upstream-ui.cjs')();
   assert.ok(source.includes('data-act=\\"planAnswers\\"') || source.includes('data-act="planAnswers"'));
   assert.ok(source.includes("data-f=\\\"mystery\\\"") || source.includes('data-f="mystery"') || source.includes('data-f=\\"mystery\\"'));
   assert.ok(source.includes("for (const f of ['title', 'who', 'toward', 'detail', 'latest', 'need', 'mystery',"));

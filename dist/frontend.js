@@ -775,7 +775,7 @@ function attachPresetStatusFrontend(ctx, { fetch: read = globalThis.fetch, timeo
 
 // src/memory/ui/runtime.generated.js
 function mountMemory(marinara, LV) {
-  const VERSION = "1.6.0-lv.4-v4";
+  const VERSION = "1.6.0-lv.5-v1";
   const UI_CSS = `:host{all:initial;color:#34374b;font:14px/1.65 "Pretendard","Noto Sans KR",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--im-accent:#7777c8;--im-ink:#34374b;--im-muted:#8e91a6;--im-line:#e9e9f2;--im-paper:#fff;--im-canvas:#f5f5fb;--im-soft:#eeeefa}
 *{box-sizing:border-box}button,input,select,textarea{font:inherit}button{cursor:pointer;color:inherit;border:1px solid var(--im-line);background:var(--im-paper);padding:9px 14px;border-radius:11px;transition:background .15s,transform .15s,box-shadow .15s}button:hover{background:var(--im-soft)}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #aaa7e5;outline-offset:3px}.icon{width:19px;height:19px;flex:none;display:inline-block;vertical-align:middle}#launch{position:fixed;right:20px;bottom:126px;z-index:2147483600;display:flex;align-items:center;gap:8px;color:#fff;background:#7777c8;border:0;border-radius:24px;padding:11px 19px;box-shadow:0 7px 20px #7777c84d}#backdrop{position:fixed;inset:0;background:#20233654;z-index:2147483601}#panel{position:fixed;z-index:2147483602;left:50%;top:50%;transform:translate(-50%,-50%);width:min(1320px,96vw);height:min(900px,91vh);display:grid;grid-template-columns:192px minmax(0,1fr) 224px;background:var(--im-paper);border-radius:26px;box-shadow:0 25px 100px #25254435;overflow:hidden}#panel[hidden],[hidden]{display:none!important}
 .sidebar{display:flex;flex-direction:column;padding:30px 18px 20px;border-right:1px solid var(--im-line);min-width:0}.brand{display:flex;align-items:center;gap:10px;padding:0 12px 30px;color:var(--im-accent);font-size:18px;font-weight:750;letter-spacing:-.8px}.brand .icon{width:27px;height:27px}.brand small{display:block;white-space:nowrap;font:7px/1.8 ui-monospace,monospace;letter-spacing:1.3px;color:#a8a6bd}.nav-label{font-size:9px;letter-spacing:1.8px;color:#b2b1c2;padding:13px 14px 9px}nav{display:flex;flex-direction:column;gap:6px}nav button{display:flex;gap:11px;align-items:center;border:0;background:transparent;text-align:left;font-size:12px;padding:11px 13px;border-radius:10px;color:#9291aa}nav button.selected{background:#eeeeFA;color:#6d69b4;font-weight:700}nav button .icon{width:17px;height:17px}.side-bottom{margin-top:auto;padding-top:26px;display:grid;gap:10px}.side-bottom button{font-size:11px;border:0;display:flex;align-items:center;gap:8px;background:#f7f7fb}.side-bottom small{font-size:9px;color:#b0aec0;padding-left:10px}
@@ -3024,6 +3024,16 @@ pre{font-size:12.5px!important;line-height:1.85!important}
     const peoplePaper = `<div class="paper"><h2>인물별 이름 · ${known.length}명</h2>
       <p class="hint">인물마다 같은 사람으로 보는 다른 이름입니다. 잘못 묶인 이름은 떼면 다시 따로 보고, 다시 자동으로 묶지 않습니다(이미 바뀐 기록은 그대로). 아직 기억에 안 나온 별명은 미리 더해 두면 처음부터 같은 사람으로 봅니다.</p>
       ${known.length ? known.map(personBox).join("") : '<p class="hint">아직 인물이 없습니다.</p>'}</div>`;
+    const WHY = { jamo: "자모만 있음", group: "무리", described: "묘사", article: "the · a로 시작", role: "역할 낱말만", empty: "빈 이름" };
+    const forgetBtn = (n) => `<button class="ghost" data-act="nameForget" data-name="${esc(n)}">${armed === `nameForget:${n}` ? "한 번 더 누르면 뺍니다" : "목록에서 빼기"}</button>`;
+    const unused = names.unused || [], suspects = names.suspects || [], forgotten = names.forgotten || [];
+    const cleanupPaper = `<div class="paper"><h2>목록 정리 · 쓰인 곳 없음 ${unused.length} · 인물이 아닐 수 있음 ${suspects.length}</h2>
+      <p class="hint">인물 목록에서만 빼고, 기억(장면·대사·사실·할 일)에 쓰인 기록은 그대로 둡니다. 뺀 이름은 다시 자동으로 들어오지 않고, 아래 「뺀 이름」에서 되돌릴 수 있습니다. 카드·사용자 캐릭터·내레이터는 뺄 수 없습니다.</p>
+      <h3>쓰인 곳 없는 이름 · ${unused.length}</h3>
+      ${unused.length ? unused.map((x) => `<div class="routine-row"><span><b>${esc(x.name)}</b> <small>기억에 쓰인 곳 0</small></span>${forgetBtn(x.name)}</div>`).join("") + (unused.length > 1 ? `<div class="buttons"><button class="ghost" data-act="nameForgetAll">${armed === "nameForgetAll" ? `한 번 더 누르면 ${unused.length}개를 뺍니다` : `${unused.length}개 모두 빼기`}</button></div>` : "") : '<p class="hint">없습니다.</p>'}
+      <h3>인물이 아닐 수 있음 · ${suspects.length}</h3>
+      ${suspects.length ? suspects.map((x) => `<div class="routine-row"><span><b>${esc(x.name)}</b> <small>${esc(WHY[x.why] || x.why)} · 기억에 쓰인 곳 ${x.uses}</small></span>${forgetBtn(x.name)}</div>`).join("") : '<p class="hint">없습니다.</p>'}
+      ${forgotten.length ? `<h3>뺀 이름 · ${forgotten.length}</h3>${forgotten.map((x) => `<div class="routine-row"><span><b>${esc(x.name)}</b> <small>${esc(day(x.at))}</small></span><button class="ghost" data-act="nameForgetUndo" data-name="${esc(x.name)}">되돌리기</button></div>`).join("")}` : ""}</div>`;
     const auto = (names.autoMerged || []).map((r) => {
       const key = `nameAutoUndo:${r.id}`;
       return `<div class="routine-row"><span>${esc(day(r.at))} · <b>${esc(r.source)}</b> → <b>${esc(r.target)}</b> (${r.changes}곳)${r.why ? `<br><small>단어장: ${esc(r.why)}</small>` : ""}</span>
@@ -3042,6 +3052,7 @@ pre{font-size:12.5px!important;line-height:1.85!important}
       <div class="paper"><h2>자동으로 합친 이름 · ${names.autoMerged?.length || 0}건</h2><p class="hint">번역 단어장에 짝지어 둔 이름(예: Daniel = 다니엘)이 기억에 따로 저장돼 있으면 한 사람으로 자동으로 합칩니다. 남기는 이름은 기억을 정리하는 언어를 따릅니다(한국어로 정리하면 한국어 이름, 영어로 정리하면 영어 이름). 되돌리면 그 합침으로 바뀐 곳이 원래대로 돌아가고(그 뒤에 다시 고친 곳은 그대로), 그 짝은 다시 자동으로 합치지 않습니다.</p>${auto ? auto : '<p class="hint">없습니다.</p>'}</div>
       <div class="paper"><h2>같은 사람일 수 있음 · ${names.suggestions?.length || 0}건</h2><p class="hint">철자나 소리가 비슷할 뿐 확실하지 않아 자동으로 합치지 않습니다. 같은 사람이면 미리 보기 뒤 합치고, 다른 사람이면 '다른 사람'을 눌러 다시 묻지 않게 하세요.</p>${sug || '<p class="hint">없습니다.</p>'}</div>
       <div class="paper"><h2>이미 저장된 중복 · ${names.duplicates?.length || 0}명</h2><p class="hint">별칭이나 이름만 부른 형태(조사 포함)처럼 규칙으로 같은 사람인 이름이 따로 저장된 경우입니다. 합치면 기록은 하나도 버리지 않고 이야기 순서대로 모읍니다(같은 기록이 두 번 저장된 것만 하나로).</p>${dup ? `<ul>${dup}</ul><div class="buttons"><button data-act="mergePreview">중복 합치기 미리 보기</button></div>` : '<p class="hint">없습니다.</p>'}</div>
+      ${cleanupPaper}
       ${peoplePaper}
       <div class="paper"><h2>최근 이름 바꾸기</h2>${history ? `<ul>${history}</ul>` : '<p class="hint">없습니다.</p>'}${last ? `<div class="buttons"><button class="ghost" data-act="nameUndo">${armed === "nameUndo" ? "한 번 더 누르면 되돌립니다" : `마지막 바꾸기 되돌리기 (${esc(last.source)} → ${esc(last.target)})`}</button></div>` : ""}</div>`;
   }
@@ -4034,7 +4045,7 @@ pre{font-size:12.5px!important;line-height:1.85!important}
   async function handle(actName, el) {
     const id = el?.dataset?.id;
     const chat = encodeURIComponent(room);
-    if (actName !== "fresh" && !actName.startsWith("deleteFact") && actName !== "closeThread" && actName !== "factBulkDelete" && actName !== "rebuildChapters" && actName !== "deleteRoutine" && !["trackerUndoApplied", "nameApply", "mergeApply", "aliasApply", "nameUndo", "nameAutoUndo", "groupApply", "aliasRemove", "backupDownload", "restoreApply", "restoreUndo", "addressDelete", "stateReset", "placeDelete", "keepDelete", "noteDelete", "noteRebuildAll", "trackerDelete", "trackerDropStart"].includes(actName))
+    if (actName !== "fresh" && !actName.startsWith("deleteFact") && actName !== "closeThread" && actName !== "factBulkDelete" && actName !== "rebuildChapters" && actName !== "deleteRoutine" && !["trackerUndoApplied", "nameApply", "mergeApply", "aliasApply", "nameUndo", "nameAutoUndo", "groupApply", "aliasRemove", "nameForget", "nameForgetAll", "backupDownload", "restoreApply", "restoreUndo", "addressDelete", "stateReset", "placeDelete", "keepDelete", "noteDelete", "noteRebuildAll", "trackerDelete", "trackerDropStart"].includes(actName))
       armed = "";
     switch (actName) {
       case "meterRefresh":
@@ -4455,7 +4466,9 @@ pre{font-size:12.5px!important;line-height:1.85!important}
         return act(async () => {
           await api("POST", `/chats/${chat}/state`, { action: "reset", name });
           world = null;
-        }, "카드의 직접 고침을 지웠습니다.");
+          const n = await api("GET", `/chats/${chat}/names`).catch(() => null);
+          notice = (n?.unused || []).some((x) => x.name === name) ? `카드의 직접 고침을 지웠습니다. ‘${name}’은(는) 기억에 쓰인 곳이 없어요 — 이름 정리 › 목록 정리에서 인물 목록에서도 뺄 수 있습니다.` : "카드의 직접 고침을 지웠습니다.";
+        });
       }
       case "placeUnlock":
         return act(async () => {
@@ -4750,6 +4763,27 @@ pre{font-size:12.5px!important;line-height:1.85!important}
           await api("POST", `/chats/${chat}/names/dismiss`, { source: el.dataset.source, target: el.dataset.target });
           names = null;
         }, "다른 사람으로 두었습니다. 다시 묻지 않습니다.");
+      case "nameForget":
+      case "nameForgetAll": {
+        const list = actName === "nameForgetAll" ? (names?.unused || []).map((x) => x.name) : [el.dataset.name];
+        const key = actName === "nameForgetAll" ? "nameForgetAll" : `nameForget:${el.dataset.name}`;
+        if (armed !== key) {
+          armed = key;
+          return render();
+        }
+        armed = "";
+        return act(async () => {
+          const r = await api("POST", `/chats/${chat}/names/forget`, { names: list, confirm: true });
+          names = null;
+          notice = `${r.taken.map((t) => t.name).join(", ")}을(를) 인물 목록에서 뺐습니다. 기억에 쓰인 기록은 그대로입니다. 「뺀 이름」에서 되돌릴 수 있습니다.`;
+        });
+      }
+      case "nameForgetUndo":
+        return act(async () => {
+          const r = await api("POST", `/chats/${chat}/names/forget-undo`, { name: el.dataset.name });
+          names = null;
+          notice = `${r.restored}을(를) 인물 목록에 되돌렸습니다.`;
+        });
       case "nameAutoUndo":
         if (armed !== `nameAutoUndo:${id}`) {
           armed = `nameAutoUndo:${id}`;
