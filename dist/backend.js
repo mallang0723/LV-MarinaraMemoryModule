@@ -23155,7 +23155,7 @@ function createReference({ api, manager, host, log = () => {}, allowed = ALLOWED
 }
 
 // src/version.js
-var VERSION = "1.6.0-lv.4-v4";
+var VERSION = "1.6.0-lv.4-v5";
 
 // src/shim/marinara.js
 function uid(ctx) {
@@ -23184,17 +23184,18 @@ function activeBlocks(blocks) {
     return { block, index, active: block.enabled !== false && !disabled.has(category) && !disabled.has(block.group) };
   }).filter((b) => b.active);
 }
-function groupAtIndex(blocks, index) {
-  const target = blocks[index];
-  if (!target || target.marker === "category")
-    return null;
-  if (target.group !== undefined)
-    return target.group ?? null;
+function safeInsertionPoint(blocks, index) {
+  let moved = false;
   for (let i = index - 1;i >= 0; i--) {
-    if (blocks[i].marker === "category")
-      return blocks[i].id;
+    const category = blocks[i];
+    if (category.marker !== "category")
+      continue;
+    if (category.categoryMode !== "radio")
+      return { index, group: category.id };
+    index = i;
+    moved = true;
   }
-  return null;
+  return { index: moved ? 0 : index, group: null };
 }
 function planPreset(preset, { enabled, owned = [], newId }) {
   if (preset?.provider !== "loom" && preset?.engine !== "loom" || !Array.isArray(preset.prompt_order))
@@ -23221,24 +23222,9 @@ function planPreset(preset, { enabled, owned = [], newId }) {
       index = entry.index + 1;
     }
   }
-  const anchorIndex = Math.min(index, blocks.length - 1);
-  let group = index === blocks.length && blocks[anchorIndex]?.marker === "category" ? blocks[anchorIndex].id : groupAtIndex(blocks, anchorIndex);
-  const radioStart = blocks.findIndex((b) => b.id === group && b.marker === "category" && b.categoryMode === "radio");
-  if (radioStart !== -1) {
-    let radioEnd = radioStart + 1;
-    while (radioEnd < blocks.length) {
-      const next = blocks[radioEnd];
-      if (next.marker === "category" || next.group !== undefined && next.group !== group)
-        break;
-      radioEnd++;
-    }
-    if (history)
-      index = radioStart;
-    else if (index > radioStart && index < radioEnd) {
-      index = index - radioStart <= radioEnd - index ? radioStart : radioEnd;
-    }
-    group = null;
-  }
+  const placement = safeInsertionPoint(blocks, index);
+  index = placement.index;
+  const group = placement.group;
   const block = {
     id: newId,
     name: "\uD83D\uDCDA Memory",

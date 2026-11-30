@@ -18,16 +18,18 @@ function activeBlocks(blocks) {
     }).filter(b => b.active);
 }
 
-// Match LoomBuilder's inferGroupAtIndex: explicit null means ungrouped;
-// legacy blocks without group inherit the preceding category marker.
-function groupAtIndex(blocks, index) {
-    const target = blocks[index];
-    if (!target || target.marker === 'category') return null;
-    if (target.group !== undefined) return target.group ?? null;
+// Assembly assigns categories by position and ignores explicit group fields.
+// Cross consecutive radio markers upward; their trailing boundary is still inside.
+function safeInsertionPoint(blocks, index) {
+    let moved = false;
     for (let i = index - 1; i >= 0; i--) {
-        if (blocks[i].marker === 'category') return blocks[i].id;
+        const category = blocks[i];
+        if (category.marker !== 'category') continue;
+        if (category.categoryMode !== 'radio') return { index, group: category.id };
+        index = i;
+        moved = true;
     }
-    return null;
+    return { index: moved ? 0 : index, group: null };
 }
 
 export function planPreset(preset, { enabled, owned = [], newId }) {
@@ -53,30 +55,9 @@ export function planPreset(preset, { enabled, owned = [], newId }) {
             index = entry.index + 1;
         }
     }
-    // Use the block immediately below the insertion point (Chat History when
-    // available); at the end, continue the final block's category.
-    const anchorIndex = Math.min(index, blocks.length - 1);
-    let group = index === blocks.length && blocks[anchorIndex]?.marker === 'category'
-        ? blocks[anchorIndex].id : groupAtIndex(blocks, anchorIndex);
-    const radioStart = blocks.findIndex(b => b.id === group && b.marker === 'category' && b.categoryMode === 'radio');
-    if (radioStart !== -1) {
-        let radioEnd = radioStart + 1;
-        while (radioEnd < blocks.length) {
-            const next = blocks[radioEnd];
-            if (next.marker === 'category' || (next.group !== undefined && next.group !== group)) break;
-            radioEnd++;
-        }
-        // Never split a radio category: Loom normalization would disable one
-        // of its enabled children. History placement stays before the category;
-        // fallback placement uses the closest boundary (ties go before it).
-        if (history) index = radioStart;
-        else if (index > radioStart && index < radioEnd) {
-            index = index - radioStart <= radioEnd - index ? radioStart : radioEnd;
-        }
-        // Loom preserves explicit null as ungrouped. At a category boundary it
-        // cannot detach remaining children or change the radio selection.
-        group = null;
-    }
+    const placement = safeInsertionPoint(blocks, index);
+    index = placement.index;
+    const group = placement.group;
     const block = { id: newId, name: '📚 Memory', content: MEMORY_CONTENT, role: 'system', enabled: true,
         position: 'pre_history', depth: 0, marker: null, isLocked: false, color: null, injectionTrigger: [], group };
     return [...blocks.slice(0, index), block, ...blocks.slice(index)];
