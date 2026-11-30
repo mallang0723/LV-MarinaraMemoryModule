@@ -775,7 +775,7 @@ function attachPresetStatusFrontend(ctx, { fetch: read = globalThis.fetch, timeo
 
 // src/memory/ui/runtime.generated.js
 function mountMemory(marinara, LV) {
-  const VERSION = "1.6.0-lv.4-v3";
+  const VERSION = "1.6.0-lv.4-v4";
   const UI_CSS = `:host{all:initial;color:#34374b;font:14px/1.65 "Pretendard","Noto Sans KR",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--im-accent:#7777c8;--im-ink:#34374b;--im-muted:#8e91a6;--im-line:#e9e9f2;--im-paper:#fff;--im-canvas:#f5f5fb;--im-soft:#eeeefa}
 *{box-sizing:border-box}button,input,select,textarea{font:inherit}button{cursor:pointer;color:inherit;border:1px solid var(--im-line);background:var(--im-paper);padding:9px 14px;border-radius:11px;transition:background .15s,transform .15s,box-shadow .15s}button:hover{background:var(--im-soft)}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #aaa7e5;outline-offset:3px}.icon{width:19px;height:19px;flex:none;display:inline-block;vertical-align:middle}#launch{position:fixed;right:20px;bottom:126px;z-index:2147483600;display:flex;align-items:center;gap:8px;color:#fff;background:#7777c8;border:0;border-radius:24px;padding:11px 19px;box-shadow:0 7px 20px #7777c84d}#backdrop{position:fixed;inset:0;background:#20233654;z-index:2147483601}#panel{position:fixed;z-index:2147483602;left:50%;top:50%;transform:translate(-50%,-50%);width:min(1320px,96vw);height:min(900px,91vh);display:grid;grid-template-columns:192px minmax(0,1fr) 224px;background:var(--im-paper);border-radius:26px;box-shadow:0 25px 100px #25254435;overflow:hidden}#panel[hidden],[hidden]{display:none!important}
 .sidebar{display:flex;flex-direction:column;padding:30px 18px 20px;border-right:1px solid var(--im-line);min-width:0}.brand{display:flex;align-items:center;gap:10px;padding:0 12px 30px;color:var(--im-accent);font-size:18px;font-weight:750;letter-spacing:-.8px}.brand .icon{width:27px;height:27px}.brand small{display:block;white-space:nowrap;font:7px/1.8 ui-monospace,monospace;letter-spacing:1.3px;color:#a8a6bd}.nav-label{font-size:9px;letter-spacing:1.8px;color:#b2b1c2;padding:13px 14px 9px}nav{display:flex;flex-direction:column;gap:6px}nav button{display:flex;gap:11px;align-items:center;border:0;background:transparent;text-align:left;font-size:12px;padding:11px 13px;border-radius:10px;color:#9291aa}nav button.selected{background:#eeeeFA;color:#6d69b4;font-weight:700}nav button .icon{width:17px;height:17px}.side-bottom{margin-top:auto;padding-top:26px;display:grid;gap:10px}.side-bottom button{font-size:11px;border:0;display:flex;align-items:center;gap:8px;background:#f7f7fb}.side-bottom small{font-size:9px;color:#b0aec0;padding-left:10px}
@@ -2095,7 +2095,7 @@ pre{font-size:12.5px!important;line-height:1.85!important}
     const h = info?.health;
     if (!h)
       return "";
-    const NAMES = { macro: "{{기억}} 자리 채우기", app: "답변 뒤 자동 정리와 이 화면", speakers: "말풍선 태그 되살리기", speakerNamesPrompt: "대사 이름 표시 지침", speakerPrompt: "화자 태그 생성 지침", speakerPreview: "화자 태그 미리보기 지침", speakerDryRun: "화자 태그 미리 생성 지침", namesPreview: "진행 규칙·대사 이름 미리보기", namesDryRun: "진행 규칙·대사 이름 미리 생성" };
+    const NAMES = { macro: "{{memory_ledger}} 자리 채우기", app: "답변 뒤 자동 정리와 이 화면", speakers: "말풍선 태그 되살리기", speakerNamesPrompt: "대사 이름 표시 지침", speakerPrompt: "화자 태그 생성 지침", speakerPreview: "화자 태그 미리보기 지침", speakerDryRun: "화자 태그 미리 생성 지침", namesPreview: "진행 규칙·대사 이름 미리보기", namesDryRun: "진행 규칙·대사 이름 미리 생성" };
     const notes = [];
     for (const b of h.broken || [])
       notes.push(b.reason === "version" ? `기억 파일 ${b.file}은(는) 이 버전의 기억 모듈이 모르는 형식입니다(${b.error}). 더 새 버전에서 만든 파일일 수 있습니다. 덮어쓰지 않도록 이 파일의 저장과 정리를 멈췄습니다. 기억 모듈을 그 파일을 만든 버전 이상으로 업데이트해 주세요.${b.backup ? ` 원본 복사본: ${b.backup}` : ""}` : `기억 파일 ${b.file}이(가) 손상되어 읽지 못했습니다. 덮어쓰지 않도록 이 파일의 저장과 정리를 멈췄습니다.${b.backup ? ` 원본 복사본: ${b.backup}` : ""} 파일을 고치거나 지운 뒤 마리나라를 다시 켜 주세요.`);
@@ -3092,9 +3092,9 @@ pre{font-size:12.5px!important;line-height:1.85!important}
     loadServerStatus();
     loadMeter();
     return `<div class="eyebrow">INJECTION · 약 ${tokens(info.rendered)} 토큰</div><h1>주입 확인</h1>
-      <p class="intro">지금 프리셋의 {{기억}} 자리에 들어가는 내용 그대로입니다. 회상한 장면은 답변마다 바뀝니다.</p>
+      <p class="intro">지금 프리셋의 {{memory_ledger}} 자리에 들어가는 내용 그대로입니다. 회상한 장면은 답변마다 바뀝니다.</p>
       ${injectBars()}${meterCard()}${costCard()}${recallCard()}${recallTestCard()}${recallReasonsPaper(recallReportRoom === room ? recallReportData : null, info.recallPrefs, recallReportRoom !== room || !recallReportData && !recallReportError ? "loading" : recallReportError)}
-      ${info.rendered ? `<pre>${esc(info.rendered)}</pre>` : `<div class="empty">${info.enabled ? "아직 들어가는 기억이 없습니다." : "이 방에서 기억 사용이 꺼져 있어 {{기억}} 자리에 아무것도 들어가지 않습니다. 저장된 기억은 그대로 남아 있습니다."}</div>`}`;
+      ${info.rendered ? `<pre>${esc(info.rendered)}</pre>` : `<div class="empty">${info.enabled ? "아직 들어가는 기억이 없습니다." : "이 방에서 기억 사용이 꺼져 있어 {{memory_ledger}} 자리에 아무것도 들어가지 않습니다. 저장된 기억은 그대로 남아 있습니다."}</div>`}`;
   }
   function markButtons(id, prefs) {
     const pinned = (prefs?.pinned || []).includes(id);
@@ -6599,7 +6599,7 @@ button.cap:hover{background:var(--wa-soft)}.cap.ghost{border-style:dashed;color:
         <div class="chart">${chartSvg(p.chars / Math.max(1, p.budget))}<div class="num"><b>${p.chars.toLocaleString()}</b><small>/ ${p.budget.toLocaleString()}자</small></div></div>
         <p>이번 답변에 설정 <b>${p.included.length}개</b>가 들어갑니다.${p.omitted.length ? ` 글자 수 한도 때문에 <b>${p.omitted.length}개</b>가 빠졌습니다. 「늘 먼저 넣기」한 설정이 먼저 들어갑니다.` : ""}</p>` : ""}
       <hr>
-      <p>프리셋에 <b>{{세계}}</b>를 넣은 자리에 연결한 세계관 설정이 들어갑니다. 설정은 서버에 저장되어 다른 기기에서도 똑같이 보입니다.</p>`;
+      <p>프리셋에 <b>{{world}}</b>를 넣은 자리에 연결한 세계관 설정이 들어갑니다. 설정은 서버에 저장되어 다른 기기에서도 똑같이 보입니다.</p>`;
         }
         function overviewHtml() {
           const w = world();
@@ -6619,15 +6619,15 @@ button.cap:hover{background:var(--wa-soft)}.cap.ghost{border-style:dashed;color:
       ${roomState().kind === "this" && p ? `
       <div class="paper">
         <div class="row" style="justify-content:space-between"><h2 style="margin:0">이번 답변에 들어갈 내용</h2><span class="pill">${p.chars.toLocaleString()} / ${p.budget.toLocaleString()}자</span></div>
-        <p class="sub" style="margin:8px 0 0">설정 ${p.included.length}개${p.omitted.length ? ` · 글자 수 한도 때문에 ${p.omitted.length}개 빠짐` : ""}${p.skipped > 0 ? ` · 장면 밖이라 뺀 것 ${p.skipped}개` : ""}. 프리셋의 {{세계}} 자리에 이대로 들어갑니다.</p>${lawOutHtml(p)}
+        <p class="sub" style="margin:8px 0 0">설정 ${p.included.length}개${p.omitted.length ? ` · 글자 수 한도 때문에 ${p.omitted.length}개 빠짐` : ""}${p.skipped > 0 ? ` · 장면 밖이라 뺀 것 ${p.skipped}개` : ""}. 프리셋의 {{world}} 자리에 이대로 들어갑니다.</p>${lawOutHtml(p)}
         <pre>${esc(p.text) || "(비어 있음)"}</pre>
       </div>
       <div class="paper">
-        <h2 style="margin:0">삽화용 외형 · {{세계외형}}</h2>
-        <p class="sub" style="margin:8px 0 0">삽화 에이전트 프롬프트에 <b>{{세계외형}}</b>(또는 {{world_looks}})을 넣으면, 장면에 나온 인물 가운데 외형 칸이 있는 사람만 들어갑니다. 최근 메시지에 나온 사람이 먼저입니다.${p.looks?.omitted?.length ? ` 길이 때문에 ${p.looks.omitted.length}명 빠짐.` : ""}</p>
+        <h2 style="margin:0">삽화용 외형 · {{world_looks}}</h2>
+        <p class="sub" style="margin:8px 0 0">삽화 에이전트 프롬프트에 <b>{{world_looks}}</b>을 넣으면, 장면에 나온 인물 가운데 외형 칸이 있는 사람만 들어갑니다. 최근 메시지에 나온 사람이 먼저입니다.${p.looks?.omitted?.length ? ` 길이 때문에 ${p.looks.omitted.length}명 빠짐.` : ""}</p>
         <pre>${esc(p.looks?.text || "") || (p.looks?.sceneKnown ? "(장면에 외형이 적힌 인물이 없음)" : "(다음 답변부터 장면을 압니다)")}</pre>
       </div>` : ""}
-      <div class="paper mobile-only"><p class="sub" style="margin:0">프리셋에 <b>{{세계}}</b>를 넣은 자리에 연결한 세계관 설정이 들어갑니다.</p></div>`;
+      <div class="paper mobile-only"><p class="sub" style="margin:0">프리셋에 <b>{{world}}</b>를 넣은 자리에 연결한 세계관 설정이 들어갑니다.</p></div>`;
         }
         const nameOfId = (id) => st.entities.find((x) => x.entityId === id)?.name || "";
         function cardLine(e) {
@@ -6869,7 +6869,7 @@ button.cap:hover{background:var(--wa-soft)}.cap.ghost{border-style:dashed;color:
           const f = e.fields || {};
           const src = e.sources || {};
           const tag = (k) => e.hidden?.[k] ? '<span class="hid-cap" title="프로필 블록에만 있고 이야기에는 아직 나오지 않았습니다">아직 드러나지 않음</span>' : "";
-          const was = (k) => e.past?.[k]?.[0] ? `<small class="past was">이전: ${esc(e.past[k][0].value)} <button class="quiet" type="button" data-act="past-prompt" data-id="${esc(e.entityId)}" data-key="${esc(k)}" title="켜면 {{세계}}에 「(과거: …)」가 붙습니다">${e.pastInPrompt?.[k] ? "프롬프트에 넣는 중 · 끄기" : "프롬프트에도 넣기"}</button></small>` : "";
+          const was = (k) => e.past?.[k]?.[0] ? `<small class="past was">이전: ${esc(e.past[k][0].value)} <button class="quiet" type="button" data-act="past-prompt" data-id="${esc(e.entityId)}" data-key="${esc(k)}" title="켜면 {{world}}에 「(과거: …)」가 붙습니다">${e.pastInPrompt?.[k] ? "프롬프트에 넣는 중 · 끄기" : "프롬프트에도 넣기"}</button></small>` : "";
           const wait = (k) => e.pending?.[k] ? `<small class="pending">대화에서는 「${esc(e.pending[k].value)}」${copula(e.pending[k].value)} <button class="quiet" type="button" data-act="pending" data-id="${esc(e.entityId)}" data-key="${esc(k)}">적용</button><button class="quiet" type="button" data-act="pending-drop" data-id="${esc(e.entityId)}" data-key="${esc(k)}">무시</button></small>` : "";
           const roomP = e.type === "person" && e.room ? st.entities.find((x) => x.entityId === e.room) : null;
           const workP = e.type === "person" && e.work ? st.entities.find((x) => x.entityId === e.work) : null;
@@ -6883,7 +6883,7 @@ button.cap:hover{background:var(--wa-soft)}.cap.ghost{border-style:dashed;color:
           const secs = textDefs.map((x) => `<div class="sec"><small>${esc(x.label)}${tag(x.key)}</small><p>${esc(f[x.key])}</p>${was(x.key)}${wait(x.key)}</div>`).join("");
           const extra = (e.extra || []).filter((x) => x.value).map((x) => `<div class="sec"><small>${esc(x.label)}</small><p>${esc(x.value)}</p></div>`).join("");
           const memo = e.description ? `<div class="sec"><small>${d.length ? "메모" : "내용"}${tag("description")}</small><p>${esc(e.description)}</p></div>` : "";
-          const once = isOnce(e) ? '<div class="sec"><small>한 번 나옴</small><p>대화의 한 묶음에서만 나왔어요. 설정집에는 두고 {{세계}}에는 넣지 않아요. 다시 나오거나 고정하면 들어가요.</p></div>' : "";
+          const once = isOnce(e) ? '<div class="sec"><small>한 번 나옴</small><p>대화의 한 묶음에서만 나왔어요. 설정집에는 두고 {{world}}에는 넣지 않아요. 다시 나오거나 고정하면 들어가요.</p></div>' : "";
           const nameOfRel = (id) => st.entities.find((x) => x.entityId === id)?.name || "?";
           const relDiffers = (st.relations || []).filter((r) => r.differs && (r.from === e.entityId || r.to === e.entityId)).map((r) => `<div class="sec"><small>${esc(r.type)} · 서로 다른 말을 해요</small><p>지금: <b>${esc(nameOfRel(r.from))}</b> → <b>${esc(nameOfRel(r.to))}</b> 안 ↔ 다른 말: <b>${esc(nameOfRel(r.differs.from))}</b> → <b>${esc(nameOfRel(r.differs.to))}</b> 안</p>${r.differs.evidence ? `<p class="ev">${quoted(r.differs.evidence)}</p>` : ""}${st.readOnly ? "" : `<div class="row"><button class="quiet" type="button" data-act="rel-keep" data-id="${esc(r.relationId)}">지금대로 두기</button><button class="quiet" type="button" data-act="rel-flip" data-id="${esc(r.relationId)}">방향 바꾸기</button></div>`}</div>`).join("");
           const differs = Object.entries(e.differs || {}).map(([k, x]) => `<div class="sec"><small>${esc(d.find((y) => y.key === k)?.label || k)} · 서로 다른 말을 해요</small><p>${esc(e.fields?.[k] || "")} ↔ ${esc(x.value)}</p>${x.evidence ? `<p class="ev">${quoted(x.evidence)}</p>` : ""}</div>`).join("");
@@ -7086,8 +7086,8 @@ button.cap:hover{background:var(--wa-soft)}.cap.ghost{border-style:dashed;color:
           const lang = w.summaryLang === "en" || w.summaryLang === "ko" ? w.summaryLang : p?.lang || "ko";
           const rec = BUDGET_REC[lang];
           const now = p ? `<p class="sub budget-now">지금 들어가는 글: ${Number(p.chars || 0).toLocaleString()}자 / ${Number(p.budget || cur).toLocaleString()}자${p.omitted?.length ? ` · <b>글자가 모자라 설정 ${p.omitted.length}개가 빠졌어요</b>` : ""}</p>${lawOutHtml(p)}` : "";
-          return `<label class="f" for="w-budget">{{세계}}에 넣을 글자 수<em>넘치면 고정하지 않은 설정부터 빠집니다. 늘리면 모델에 보내는 글도 그만큼 길어져요</em></label>
-        <div class="caps" role="radiogroup" aria-label="{{세계}}에 넣을 글자 수">${BUDGETS.map((n) => `<button type="button" role="radio" aria-checked="${!custom && cur === n}" class="${!custom && cur === n ? "on" : ""}" data-act="budget" data-n="${n}">${n.toLocaleString()}자${n === rec ? '<small class="rec">추천</small>' : ""}</button>`).join("")}<button type="button" role="radio" aria-checked="${custom}" class="${custom ? "on" : ""}" data-act="budget" data-n="custom">직접 입력</button></div>
+          return `<label class="f" for="w-budget">{{world}}에 넣을 글자 수<em>넘치면 고정하지 않은 설정부터 빠집니다. 늘리면 모델에 보내는 글도 그만큼 길어져요</em></label>
+        <div class="caps" role="radiogroup" aria-label="{{world}}에 넣을 글자 수">${BUDGETS.map((n) => `<button type="button" role="radio" aria-checked="${!custom && cur === n}" class="${!custom && cur === n ? "on" : ""}" data-act="budget" data-n="${n}">${n.toLocaleString()}자${n === rec ? '<small class="rec">추천</small>' : ""}</button>`).join("")}<button type="button" role="radio" aria-checked="${custom}" class="${custom ? "on" : ""}" data-act="budget" data-n="custom">직접 입력</button></div>
         <p class="sub budget-rec">추천: ${lang === "en" ? "영어로 정리하는 세계관은 6,000자(설정이 많으면 8,000자)" : "한국어로 정리하는 세계관은 3,000자(설정이 많으면 5,000자)"}. 영어는 같은 내용이 글자로 약 2배 길어요 — 영어 6,000자 ≈ 1,600토큰, 한국어 3,000자 ≈ 1,200토큰.</p>
         <input id="w-budget" type="number" min="300" max="40000" step="100" value="${cur}" style="max-width:200px" ${custom ? "" : "hidden"} aria-label="직접 입력(300~40000자)">${now}`;
         }
@@ -7102,13 +7102,13 @@ button.cap:hover{background:var(--wa-soft)}.cap.ghost{border-style:dashed;color:
         ${budgetHtml(w)}
         <label class="f" for="w-mode">넣는 방식<em>어느 쪽이든 고정 → 장면 인물(짧게라도) → 규칙 · 시스템(짧게라도) → 자세히 → 남는 자리에 나머지 순서예요. 장면 방식은 최근 메시지 12개에 이름이 나온 것과 그곳의 규칙을 먼저 넣고, 다른 곳의 규칙은 넣지 않아요</em></label><select id="w-mode" style="max-width:360px"><option value="all" ${w.injectMode === "scene" ? "" : "selected"}>전부 넣기</option><option value="scene" ${w.injectMode === "scene" ? "selected" : ""}>장면에 나온 것 먼저(남는 자리에 나머지)</option></select>
         <label class="f" for="w-year">학년도 시작 달<em>시간표와 학사일정을 학년도로 나눕니다(이야기 속 날짜를 알 때)</em></label><select id="w-year" style="max-width:200px">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${(w.yearStart || 9) === i + 1 ? "selected" : ""}>${i + 1}월</option>`).join("")}</select>
-        <label class="f">{{세계}} 맨 끝 두 줄<em>글자 수 안에서 고정 설정 다음으로 먼저 자리를 잡습니다</em></label>
+        <label class="f">{{world}} 맨 끝 두 줄<em>글자 수 안에서 고정 설정 다음으로 먼저 자리를 잡습니다</em></label>
         <label class="check"><input type="checkbox" id="w-tail-cast" ${w.tail?.cast !== false ? "checked" : ""}> [이미 있는 인물] — 이름 목록(600자까지, 최근 순 · 넘으면 「외 N명」)</label>
         <label class="check"><input type="checkbox" id="w-tail-bal" ${w.tail?.balance !== false ? "checked" : ""}> [균형] — 반복 등장 인물(두 번 이상 나왔거나 고정) 수를 칸별로</label>
         <label class="f" for="w-balance">균형 볼 칸<em>쉼표로 나눔 · 4개까지 · 기본 성별. 인물 칸 이름(성별 · 종 · 소속 …)이 아니면 인물의 추가 칸으로 생기고, 자동 반영은 근거가 있을 때만 채웁니다</em></label><input id="w-balance" maxlength="100" value="${esc(((w.balance?.length) ? w.balance : ["성별"]).join(", "))}">
         <label class="f" for="w-lang">정리 언어<em>자동: 이 방 기억 서재의 기억 언어(없으면 한국어). 영어로 정리하면 이름은 원문 그대로 두고 번역 단어장의 한국어 이름은 다른 이름에 넣어요</em></label><select id="w-lang" style="max-width:360px">${[["auto", "자동"], ["ko", "한국어"], ["en", "영어"]].map(([v, l]) => `<option value="${v}" ${(w.summaryLang || "auto") === v ? "selected" : ""}>${l}</option>`).join("")}</select>
         <label class="f">인물 추가 칸<em>학교 세계에서 켜요. 소속 · 명단으로 알 수 있으면 코드가 채우고, 사람이 쓴 칸은 덮지 않아요</em></label><div class="row">${[["house", "기숙사"], ["year", "학년"]].map(([k, l]) => `<label class="check"><input type="checkbox" data-pf="${k}" ${(w.personFields || []).includes(k) ? "checked" : ""}> ${l}</label>`).join("")}</div>
-        <label class="f" for="w-names">{{세계}} 이름 표기<em>자동: 영어로 진행하는 방에서는 「원래 표기(한국어)」</em></label><select id="w-names" style="max-width:360px">${[["auto", "자동"], ["ko", "한국어만"], ["original", "원래 표기(한국어)"]].map(([v, l]) => `<option value="${v}" ${(w.nameStyle || "auto") === v ? "selected" : ""}>${l}</option>`).join("")}</select>
+        <label class="f" for="w-names">{{world}} 이름 표기<em>자동: 영어로 진행하는 방에서는 「원래 표기(한국어)」</em></label><select id="w-names" style="max-width:360px">${[["auto", "자동"], ["ko", "한국어만"], ["original", "원래 표기(한국어)"]].map(([v, l]) => `<option value="${v}" ${(w.nameStyle || "auto") === v ? "selected" : ""}>${l}</option>`).join("")}</select>
         <div class="grid2">
           <div><label class="f" for="w-board">점수판 이름<em>비우면 점수를 찾지 않습니다 (예: 기숙사 점수)</em></label><input id="w-board" maxlength="40" value="${esc(w.scoreboard?.name || "")}"></div>
           <div><label class="f" for="w-unit">단위<em>예: 점</em></label><input id="w-unit" maxlength="10" value="${esc(w.scoreboard?.unit || "")}" style="max-width:140px"></div>
@@ -7203,7 +7203,7 @@ button.cap:hover{background:var(--wa-soft)}.cap.ghost{border-style:dashed;color:
           const head = `
       <div class="eyebrow">SCOREBOARD · ${roomTitle()}</div>
       <h1>${esc(b.name || "점수판")}</h1>
-      <p class="intro">이 방의 점수입니다. 자동 반영이 대화에서 「누가 몇 점을, 왜」를 근거 문장과 함께 찾고, 합계는 코드가 더합니다. 리롤·수정·삭제로 사라진 메시지의 점수는 합계에서 빠집니다. 합계는 {{세계}}에 「[점수]」 줄로 들어갑니다.</p>`;
+      <p class="intro">이 방의 점수입니다. 자동 반영이 대화에서 「누가 몇 점을, 왜」를 근거 문장과 함께 찾고, 합계는 코드가 더합니다. 리롤·수정·삭제로 사라진 메시지의 점수는 합계에서 빠집니다. 합계는 {{world}}에 「[점수]」 줄로 들어갑니다.</p>`;
           if (!sc)
             return head + '<div class="empty"><h2>이 방이 이 세계관을 읽지 않습니다</h2><p>점수판은 방마다 따로입니다. 이 세계관에 연결한 방에서 열어 주세요.</p></div>';
           const totals = sc.totals.length ? `<div class="stubs">${sc.totals.map((t) => `<div class="stub"><strong>${t.total.toLocaleString()}${unit}</strong><small>${esc(t.target)}</small></div>`).join("")}</div>` : '<p class="sub">아직 점수가 없습니다.</p>';
@@ -7628,7 +7628,7 @@ button.cap:hover{background:var(--wa-soft)}.cap.ghost{border-style:dashed;color:
           if (sel === "world") {
             const t = m.everywhere;
             const y = yearsOf(t);
-            body = `${yearsHtml(y)}<p class="wt-eyebrow">세계 전체</p><h1 class="wt-h1">${esc(world().name)}</h1><p class="wt-lead">어디서나 통하는 규칙 · 시스템이에요. 장면과 상관없이 {{세계}}에 들어가요(장면 방식에서는 한도의 3분의 1까지)${todayLine}.</p>${find}
+            body = `${yearsHtml(y)}<p class="wt-eyebrow">세계 전체</p><h1 class="wt-h1">${esc(world().name)}</h1><p class="wt-lead">어디서나 통하는 규칙 · 시스템이에요. 장면과 상관없이 {{world}}에 들어가요(장면 방식에서는 한도의 3분의 1까지)${todayLine}.</p>${find}
         <div class="wt-sec">규칙 · 시스템</div>${t.rules.length ? rulesHtml(t.rules) : '<p class="wt-empty">아직 세계 전체에 통하는 규칙이 없습니다.</p>'}${timeParts(t, y)}`;
           } else if (sel === "unknown") {
             const t = m.lost;
@@ -7682,7 +7682,7 @@ button.cap:hover{background:var(--wa-soft)}.cap.ghost{border-style:dashed;color:
       <div class="rail-stat"><b>${rules.length}</b><span>규칙 · 시스템<small>세계 전체 ${m.everywhere.rules.length}</small></span></div>
       <div class="rail-divider"></div>
       <div class="rail-note"><h3>이 방</h3><p>${roomState().kind === "this" ? `「${esc(w.name)}」 세계관을 읽는 중이에요.` : esc(roomLine())}${today ? `<br>이야기 속 오늘: ${esc(fmtKo(today.date))}` : ""}</p></div>
-      ${p && roomState().kind === "this" ? `<div class="rail-divider"></div><div class="rail-note"><h3>{{세계}}에 들어갈 내용</h3><p>${p.chars.toLocaleString()} / ${p.budget.toLocaleString()}자<br>설정 ${p.included.length}개${p.omitted.length ? ` · 한도 때문에 빠진 것 ${p.omitted.length}개` : ""}${p.skipped > 0 ? ` · 장면 밖 ${p.skipped}개` : ""}</p></div>` : ""}`;
+      ${p && roomState().kind === "this" ? `<div class="rail-divider"></div><div class="rail-note"><h3>{{world}}에 들어갈 내용</h3><p>${p.chars.toLocaleString()} / ${p.budget.toLocaleString()}자<br>설정 ${p.included.length}개${p.omitted.length ? ` · 한도 때문에 빠진 것 ${p.omitted.length}개` : ""}${p.skipped > 0 ? ` · 장면 밖 ${p.skipped}개` : ""}</p></div>` : ""}`;
         }
         function mainHtml() {
           if (!st.loaded)

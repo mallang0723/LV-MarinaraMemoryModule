@@ -184,10 +184,12 @@ test('the host route GET chats/:id gives the room name to the 세계관 tab (own
     await stop();
 });
 
-test('the world panel reads the open chat from the host (localStorage key shadowed in the wrapper, the panel bytes untouched)', () => {
+test('the world panel reads the open chat from the host (localStorage key shadowed in the wrapper)', () => {
     const read = f => readFileSync(new URL('../src/memory/ui/' + f, import.meta.url), 'utf8');
     const src = patchMemory({ runtime: read('runtime.orig.js'), uiCss: '', themeCss: '', version: 't', worldPanel: read('world-panel.orig.js') });
-    assert.ok(src.includes(read('world-panel.orig.js')));
+    const chatRead = read('world-panel.orig.js').split('\n').find(l => l.includes("const activeChatId = () => store.get('marinara-active-chat-id', '')"));
+    assert.ok(chatRead, 'the original panel reads the active chat');
+    assert.ok(src.includes(chatRead), 'the panel keeps its original active chat lookup');
     const line = src.split('\n').find(l => l.startsWith('    const localStorage = '));
     assert.ok(line, 'wrapper shadows localStorage');
     const store = new Map([['theme', 'dark']]);

@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { MACRO_NAME } from '../src/backend.js';
 
 const file = new URL('../dist/frontend.js', import.meta.url);
 const src = existsSync(file) ? readFileSync(file, 'utf8') : '';
@@ -37,6 +38,33 @@ test('release versions agree with the built frontend and backend', () => {
     for (const entry of ['frontend', 'backend']) {
         const bundle = readFileSync(new URL(`../dist/${entry}.js`, import.meta.url), 'utf8');
         assert.ok(bundle.includes(`"${pkg.version}"`), `${entry} release version is stale`);
+    }
+});
+
+test('generated and shipped screens use English macro names in every display string', () => {
+    const files = ['src/memory/ui/runtime.generated.js', ...readdirSync(new URL('../dist/', import.meta.url))
+        .filter(name => /^frontend.*\.js$/.test(name)).map(name => `dist/${name}`)];
+    for (const file of files) {
+        // Bun may escape Korean text. Exclude standalone source comment lines, which are not displayed.
+        const screen = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
+            .replace(/\\u([0-9a-f]{4})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+            .replace(/^\s*(?:\/\/|\/\*|\*).*$/gm, '');
+        assert.doesNotMatch(screen, /\{\{(?:세계|세계외형|기억)\}\}/, `${file}: Korean macro display name`);
+        for (const wording of [
+            `{{${MACRO_NAME}}} 자리 채우기`,
+            `지금 프리셋의 {{${MACRO_NAME}}} 자리에`,
+            `이 방에서 기억 사용이 꺼져 있어 {{${MACRO_NAME}}} 자리에`,
+            '프리셋에 <b>{{world}}</b>를',
+            '프리셋의 {{world}} 자리에',
+            'title="켜면 {{world}}에',
+            'aria-label="{{world}}에 넣을 글자 수"',
+            '{{world}} 맨 끝 두 줄',
+            '{{world}} 이름 표기',
+            '<h3>{{world}}에 들어갈 내용</h3>',
+            '삽화용 외형 · {{world_looks}}',
+            '<b>{{world_looks}}</b>을 넣으면',
+        ]) assert.ok(screen.includes(wording), `${file}: missing ${wording}`);
+        assert.doesNotMatch(screen, /\(또는 \{\{world_looks\}\}\)/, `${file}: redundant alias hint`);
     }
 });
 

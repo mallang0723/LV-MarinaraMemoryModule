@@ -13,6 +13,12 @@ export function patchMemory({ runtime, uiCss, themeCss, version, worldPanel = ''
     const sha = createHash('sha256').update(runtime).digest('hex');
     if (sha !== RUNTIME_SHA256) throw new Error(`memory screen original changed: sha256 ${sha} != pinned ${RUNTIME_SHA256}`);
     let s = runtime;
+    // Display text only: keep preset parsing and interceptor compatibility unchanged.
+    for (const anchor of [
+        '{{기억}} 자리 채우기',
+        '지금 프리셋의 {{기억}} 자리에',
+        '이 방에서 기억 사용이 꺼져 있어 {{기억}} 자리에',
+    ]) s = replaceAnchor(s, anchor, anchor.replace('{{기억}}', '{{memory_ledger}}'), { name: `memory macro wording: ${anchor}` });
     // English story times need more than the first two words even in the scene shelf.
     s = replaceAnchor(s, "esc((s.time || '').split(/\\s+/).slice(0, 2).join(' '))", "esc(s.time || '')", { name: 'full scene shelf time' });
     s = replaceAnchor(s, "(() => {\n  'use strict';", "export function mountMemory(marinara, LV) {\n  'use strict';", { name: 'iife open' });
@@ -232,6 +238,20 @@ export function patchMemory({ runtime, uiCss, themeCss, version, worldPanel = ''
     if (worldPanel) {
         const panelSha = createHash('sha256').update(worldPanel).digest('hex');
         if (panelSha !== WORLD_PANEL_SHA256) throw new Error(`world panel original changed: sha256 ${panelSha} != pinned ${WORLD_PANEL_SHA256}`);
+        worldPanel = replaceAnchor(worldPanel, '<b>{{세계외형}}</b>(또는 {{world_looks}})', '<b>{{world_looks}}</b>', { name: 'world looks macro wording: hint' });
+        worldPanel = replaceAnchor(worldPanel, '삽화용 외형 · {{세계외형}}', '삽화용 외형 · {{world_looks}}', { name: 'world looks macro wording: preview heading' });
+        for (const [anchor, count = 1] of [
+            ['프리셋에 <b>{{세계}}</b>를', 2],
+            ['프리셋의 {{세계}} 자리에'],
+            ['title="켜면 {{세계}}에'],
+            ['설정집에는 두고 {{세계}}에는'],
+            ['{{세계}}에 넣을 글자 수', 2],
+            ['{{세계}} 맨 끝 두 줄'],
+            ['{{세계}} 이름 표기'],
+            ['합계는 {{세계}}에'],
+            ['장면과 상관없이 {{세계}}에'],
+            ['<h3>{{세계}}에 들어갈 내용</h3>'],
+        ]) worldPanel = replaceAnchor(worldPanel, anchor, anchor.replace('{{세계}}', '{{world}}'), { name: `world macro wording: ${anchor}`, count });
         s = replaceAnchor(s, '  install();\n  host.onCleanup?.(cleanup);\n})();', () => '  /* 세계관 설정집 화면 (연동 v2 · 세계관 칸) */\n  (() => {\n    const fetch = (input, init) => LV.fetch(input, init);\n    const localStorage = { getItem: (k) => (k === \'marinara-active-chat-id\' ? (LV.activeChatId() || null) : globalThis.localStorage.getItem(k)), setItem: (k, v) => { if (k !== \'marinara-active-chat-id\') globalThis.localStorage.setItem(k, v); }, removeItem: (k) => { if (k !== \'marinara-active-chat-id\') globalThis.localStorage.removeItem(k); } };\n    const __WORLD_ARCHIVE_EMBEDDED__ = true;\n' + worldPanel + '\n  })();\n  install();\n  host.onCleanup?.(cleanup);\n})();', { name: 'world panel embed' });
     }
     // return a handle instead of installing at evaluation time

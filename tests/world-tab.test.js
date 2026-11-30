@@ -17,10 +17,14 @@ test('the three direct fetches of the 세계관 tab go through the shim; none is
     for (const part of ["await LV.fetch('/api/world-archive/status'", 'const get = async (p) => { const r = await LV.fetch(p,', 'const send = async (method, p, body) => { const r = await LV.fetch(p,']) assert.ok(src.includes(part), part);
 });
 
-test("the original's world panel is embedded byte for byte, wrapped like the original build, and its fetch is the shim's", () => {
+test("the original's world panel changes only macro display text, keeps its wrapper, and uses the shim's fetch", () => {
     const src = build();
     const panel = read('world-panel.orig.js');
-    assert.ok(src.includes(panel));
+    const expected = panel.split('\n').map(line => /^\s*(?:\/\/|\/\*|\*)/.test(line) ? line : line
+        .replaceAll('(또는 {{world_looks}})', '')
+        .replaceAll('{{세계외형}}', '{{world_looks}}')
+        .replaceAll('{{세계}}', '{{world}}')).join('\n');
+    assert.ok(src.includes(expected), 'all other world panel bytes, including comments, are preserved');
     assert.ok(src.includes('const __WORLD_ARCHIVE_EMBEDDED__ = true;'));
     assert.ok(src.includes('const fetch = (input, init) => LV.fetch(input, init);'));
     assert.doesNotThrow(() => new vm.Script(src.replace('export function mountMemory', 'function mountMemory')));
