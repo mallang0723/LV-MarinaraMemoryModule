@@ -23155,7 +23155,7 @@ function createReference({ api, manager, host, log = () => {}, allowed = ALLOWED
 }
 
 // src/version.js
-var VERSION = "1.6.0-lv.4-v2";
+var VERSION = "1.6.0-lv.4-v3";
 
 // src/shim/marinara.js
 function uid(ctx) {
@@ -23222,7 +23222,23 @@ function planPreset(preset, { enabled, owned = [], newId }) {
     }
   }
   const anchorIndex = Math.min(index, blocks.length - 1);
-  const group = index === blocks.length && blocks[anchorIndex]?.marker === "category" ? blocks[anchorIndex].id : groupAtIndex(blocks, anchorIndex);
+  let group = index === blocks.length && blocks[anchorIndex]?.marker === "category" ? blocks[anchorIndex].id : groupAtIndex(blocks, anchorIndex);
+  const radioStart = blocks.findIndex((b) => b.id === group && b.marker === "category" && b.categoryMode === "radio");
+  if (radioStart !== -1) {
+    let radioEnd = radioStart + 1;
+    while (radioEnd < blocks.length) {
+      const next = blocks[radioEnd];
+      if (next.marker === "category" || next.group !== undefined && next.group !== group)
+        break;
+      radioEnd++;
+    }
+    if (history)
+      index = radioStart;
+    else if (index > radioStart && index < radioEnd) {
+      index = index - radioStart <= radioEnd - index ? radioStart : radioEnd;
+    }
+    group = null;
+  }
   const block = {
     id: newId,
     name: "\uD83D\uDCDA Memory",

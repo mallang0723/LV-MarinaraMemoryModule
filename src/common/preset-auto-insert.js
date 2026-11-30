@@ -56,8 +56,27 @@ export function planPreset(preset, { enabled, owned = [], newId }) {
     // Use the block immediately below the insertion point (Chat History when
     // available); at the end, continue the final block's category.
     const anchorIndex = Math.min(index, blocks.length - 1);
-    const group = index === blocks.length && blocks[anchorIndex]?.marker === 'category'
+    let group = index === blocks.length && blocks[anchorIndex]?.marker === 'category'
         ? blocks[anchorIndex].id : groupAtIndex(blocks, anchorIndex);
+    const radioStart = blocks.findIndex(b => b.id === group && b.marker === 'category' && b.categoryMode === 'radio');
+    if (radioStart !== -1) {
+        let radioEnd = radioStart + 1;
+        while (radioEnd < blocks.length) {
+            const next = blocks[radioEnd];
+            if (next.marker === 'category' || (next.group !== undefined && next.group !== group)) break;
+            radioEnd++;
+        }
+        // Never split a radio category: Loom normalization would disable one
+        // of its enabled children. History placement stays before the category;
+        // fallback placement uses the closest boundary (ties go before it).
+        if (history) index = radioStart;
+        else if (index > radioStart && index < radioEnd) {
+            index = index - radioStart <= radioEnd - index ? radioStart : radioEnd;
+        }
+        // Loom preserves explicit null as ungrouped. At a category boundary it
+        // cannot detach remaining children or change the radio selection.
+        group = null;
+    }
     const block = { id: newId, name: '📚 Memory', content: MEMORY_CONTENT, role: 'system', enabled: true,
         position: 'pre_history', depth: 0, marker: null, isLocked: false, color: null, injectionTrigger: [], group };
     return [...blocks.slice(0, index), block, ...blocks.slice(index)];

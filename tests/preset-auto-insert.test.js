@@ -58,6 +58,55 @@ test('placement inherits adjacent groups and respects explicit null and category
     ];
     for (const [blocks, group] of cases) assert.equal(insert(blocks).find(b => b.id === 'new').group, group);
 });
+test('radio Chat History anchor inserts before the category without changing any existing block', () => {
+    for (const group of [undefined, 'radio']) {
+        const blocks = [block('previous', { marker: 'category', categoryMode: 'radio' }),
+            block('selected', { group: 'previous' }), block('radio', { marker: 'category', categoryMode: 'radio' }),
+            block('off', { group, enabled: false }), block('h', { marker: 'chat_history', group }),
+            block('off-after', { group, enabled: false }), block('following', { marker: 'category' })];
+        const before = structuredClone(blocks);
+        const next = insert(blocks);
+        assert.deepEqual(ids(next), ['previous', 'selected', 'new', 'radio', 'off', 'h', 'off-after', 'following']);
+        assert.equal(next[2].group, null);
+        assert.equal(next[2].enabled, true);
+        assert.equal(next.find(b => b.id === 'h').enabled, true);
+        assert.deepEqual(next.filter(b => b.id !== 'new'), before);
+        assert.deepEqual(blocks, before);
+    }
+});
+test('radio fallback chooses the nearest outside boundary, including append and empty categories', () => {
+    for (const group of [undefined, 'radio']) {
+        const cat = block('radio', { marker: 'category', categoryMode: 'radio' });
+        const cases = [
+            [[cat, block('u', { role: 'user', group }), block('off', { enabled: false, group })], ['new', 'radio', 'u', 'off']],
+            [[cat, block('s', { group }), block('u', { role: 'user', group })], ['radio', 's', 'u', 'new']],
+            [[cat, block('s', { group })], ['radio', 's', 'new']],
+            [[cat], ['radio', 'new']],
+            [[cat, block('s', { group }), block('u', { role: 'user', group }), block('next', { marker: 'category' })], ['radio', 's', 'u', 'new', 'next']],
+            [[cat, block('s', { group }), block('u', { role: 'user', group: null })], ['radio', 's', 'new', 'u']],
+        ];
+        for (const [blocks, expected] of cases) {
+            const before = structuredClone(blocks);
+            const next = insert(blocks);
+            assert.deepEqual(ids(next), expected);
+            assert.equal(next.find(b => b.id === 'new').group, null);
+            assert.equal(next.find(b => b.id === 'new').enabled, true);
+            assert.deepEqual(next.filter(b => b.id !== 'new'), before);
+            assert.deepEqual(blocks, before);
+        }
+    }
+});
+test('normal and checkbox categories still insert directly above history in the same group', () => {
+    for (const categoryMode of [undefined, null, 'checkbox']) {
+        const blocks = [block('cat', { marker: 'category', categoryMode }),
+            block('s', { group: 'cat' }), block('h', { marker: 'chat_history', group: 'cat' })];
+        const next = insert(blocks);
+        assert.deepEqual(ids(next), ['cat', 's', 'new', 'h']);
+        assert.equal(next[2].group, 'cat');
+        assert.equal(next[2].enabled, true);
+        assert.deepEqual(next.filter(b => b.id !== 'new'), blocks);
+    }
+});
 test('placement: end of leading system run, with no extra placement rule', () => {
     assert.deepEqual(ids(insert([block('a'), block('b'), block('u', { role: 'user' }), block('z')])), ['a', 'b', 'new', 'u', 'z']);
     assert.deepEqual(ids(insert([block('a'), block('b')])), ['a', 'b', 'new']);
@@ -230,6 +279,26 @@ test('disabled inserted block survives discovery, targeted checks and restart wi
     await restarted.check('u1', { force: true });
     assert.equal(x.writes.length, 2);
     assert.deepEqual(ids(x.rows.get('p0').prompt_order), ['h', 'manual-disabled']);
+});
+test('deleting our block reinserts it on the next check unless auto-insert is OFF', async t => {
+    const x = fixture(t);
+    await x.service.check('u1');
+    const firstId = x.rows.get('p0').prompt_order[0].id;
+    x.rows.get('p0').prompt_order.shift();
+    x.rows.get('p0').cache_revision++;
+    x.state.clock = 60000;
+    await x.service.check('u1');
+    const replacement = x.rows.get('p0').prompt_order[0];
+    assert.equal(x.writes.length, 2);
+    assert.equal(replacement.content, MEMORY_CONTENT);
+    assert.notEqual(replacement.id, firstId);
+    assert.deepEqual(JSON.parse(x.f.files.get(`u1:${OWNED_BLOCKS_PATH}`)).presets.p0, [replacement.id]);
+    x.rows.get('p0').prompt_order.shift();
+    x.rows.get('p0').cache_revision++;
+    x.state.setting.presetAutoInsert = false;
+    await x.service.check('u1', { force: true });
+    assert.equal(x.writes.length, 2);
+    assert.deepEqual(ids(x.rows.get('p0').prompt_order), ['h']);
 });
 test('OFF after restart uses per-user durable ownership and preserves modified or manually added blocks', async t => {
     const x = fixture(t, 2);
