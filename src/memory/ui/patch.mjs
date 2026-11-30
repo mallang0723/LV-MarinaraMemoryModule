@@ -238,7 +238,7 @@ export function patchMemory({ runtime, uiCss, themeCss, version, worldPanel = ''
     if (worldPanel) {
         const panelSha = createHash('sha256').update(worldPanel).digest('hex');
         if (panelSha !== WORLD_PANEL_SHA256) throw new Error(`world panel original changed: sha256 ${panelSha} != pinned ${WORLD_PANEL_SHA256}`);
-        worldPanel = replaceAnchor(worldPanel, '<b>{{세계외형}}</b>(또는 {{world_looks}})', '<b>{{world_looks}}</b>', { name: 'world looks macro wording: hint' });
+        worldPanel = replaceAnchor(worldPanel, '<b>{{세계외형}}</b>(또는 {{world_looks}})을 넣으면', '<b>{{world_looks}}</b>를 넣으면', { name: 'world looks macro wording: hint' });
         worldPanel = replaceAnchor(worldPanel, '삽화용 외형 · {{세계외형}}', '삽화용 외형 · {{world_looks}}', { name: 'world looks macro wording: preview heading' });
         for (const [anchor, count = 1] of [
             ['프리셋에 <b>{{세계}}</b>를', 2],

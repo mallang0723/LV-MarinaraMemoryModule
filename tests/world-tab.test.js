@@ -23,6 +23,7 @@ test("the original's world panel changes only macro display text, keeps its wrap
     const expected = panel.split('\n').map(line => /^\s*(?:\/\/|\/\*|\*)/.test(line) ? line : line
         .replaceAll('(또는 {{world_looks}})', '')
         .replaceAll('{{세계외형}}', '{{world_looks}}')
+        .replaceAll('<b>{{world_looks}}</b>을 넣으면', '<b>{{world_looks}}</b>를 넣으면')
         .replaceAll('{{세계}}', '{{world}}')).join('\n');
     assert.ok(src.includes(expected), 'all other world panel bytes, including comments, are preserved');
     assert.ok(src.includes('const __WORLD_ARCHIVE_EMBEDDED__ = true;'));

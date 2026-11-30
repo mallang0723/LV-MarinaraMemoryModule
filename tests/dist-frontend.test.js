@@ -62,7 +62,7 @@ test('generated and shipped screens use English macro names in every display str
             '{{world}} 이름 표기',
             '<h3>{{world}}에 들어갈 내용</h3>',
             '삽화용 외형 · {{world_looks}}',
-            '<b>{{world_looks}}</b>을 넣으면',
+            '<b>{{world_looks}}</b>를 넣으면',
         ]) assert.ok(screen.includes(wording), `${file}: missing ${wording}`);
         assert.doesNotMatch(screen, /\(또는 \{\{world_looks\}\}\)/, `${file}: redundant alias hint`);
     }

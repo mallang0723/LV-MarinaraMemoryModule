@@ -27,7 +27,7 @@
 | 카드 직접 고침을 지운 뒤 사용되지 않는 이름의 목록 정리 안내 (`7ade085`) | 있음 | `stateReset` 원작 화면 처리 그대로, 새 이름 API 조회와 안내 문구 유지 |
 | 원작 버전 0.39.2와 화면 배포물 (`3087e72`) | 있음 | 코어 24개·화면 5개 SHA-256와 전체 커밋 핀. `tests/original.test.js`에서 원작 build.py 방식으로 runtime/CSS/버전/세계관 패널을 합친 결과가 `extension.orig.js`와 같은지 검사. 각 원본 변조도 검출 |
 
-원본 위치: `src/memory/core/*.cjs`, `src/memory/ui/*.orig.*`. 기존 앵커는 모두 그대로 적용되었으며, 깨진 앵커·새 앵커는 없습니다. [개별 앵커 검사표](upstream-0.39.2-anchors.md)에 적용 횟수와 예외 변환을 기록했습니다.
+원본 위치: `src/memory/core/*.cjs`, `src/memory/ui/*.orig.*`. 원작 업데이트로 깨진 앵커·새 앵커는 없습니다. 외형 안내의 기존 표시 문구 앵커에는 조사 교정을 함께 반영했으며, 모든 앵커가 지정 횟수로 적용됩니다. [개별 앵커 검사표](upstream-0.39.2-anchors.md)에 적용 횟수와 예외 변환을 기록했습니다.
 
 ## 기존 기능 유지
 
@@ -35,6 +35,7 @@
 
 | 원작 기능 (버전) | 판정 | 비고 |
 |---|---|---|
+| 자동 삽입 radio 위치·외형 매크로 조사 수정 (1.6.0-lv.5-v1) | 자체 기능·빌드 시 표시 문구 패치 | 앞 category 표지로 삽입 위치를 판단하고 연속된 radio 분류를 위로 벗어남. 일반·checkbox 배치와 기존 블록 활성 상태를 보존하며 `tests/preset-auto-insert.test.js`에서 호스트 조립 정규화 전후를 검증. 기존 `world looks macro wording: hint` 앵커에 조사를 포함해 `{{world_looks}}를 넣으면`으로 교정. 원본 바이트·인터셉터 유지, `tests/world-tab.test.js`·`tests/dist-frontend.test.js`로 생성 화면·배포 번들 검사 |
 | 화면 매크로 영문 표기 (1.6.0-lv.4-v4) | 빌드 시 표시 문구 패치 | `src/memory/ui/patch.mjs`: 기억 서재 문구 앵커 3개(`{{memory_ledger}}`), 내장 설정집 `world-panel` 앵커 11개·13곳(`{{world}}`), 외형 안내·미리보기 제목 앵커 2개(`{{world_looks}}`, 중복 별칭 안내 제거). 안내·라벨·title·aria-label·미리보기 제목만 변경. 원본 SHA-256·인터셉터 그대로, `tests/world-tab.test.js`로 패널의 나머지 바이트 보존, `tests/dist-frontend.test.js`로 생성 화면·배포 번들의 영문 표기와 실제 기억 매크로 이름 일치 검사 |
 | 프리셋 자동 삽입 (1.6.0-lv.4-v3) | 자체 기능(이식판) | `preset-auto-insert.js`·`preset-status.js`로 내 Loom 프리셋에 기억 블록을 자동 삽입(기본 ON). `presets` 권한·확장 상태·매크로 등록 확인, 사용자별 소유 ID 기록, 직접 편집한 블록 보존·리비전 충돌 재시도. 요청·블록 ID는 기존 `uid` 헬퍼 재사용. `tests/preset-auto-insert.test.js`로 검증 |
 | 프런트엔드 UUID 호환성 (1.6.0-lv.3) | 자체 기능(이식판) | `src/shim/marinara.js`의 단일 `uid(ctx)` 헬퍼가 `ctx.uuid.v4()`를 우선 사용하고, 없는 1.2.5 개발판에서는 `crypto.getRandomValues`로 RFC 4122 v4 생성. `createLink(ctx)`가 요청 ID 생성에 컨텍스트 전달. 원본 UI에 해당 호출이 없어 추가 빌드 앵커 패치 없음(원본 바이트 불변). `tests/shim.test.js`와 `tests/dist-frontend.test.js`로 호스트 API·HTTP 대체 경로·번들 직접 접근 금지 검증 |

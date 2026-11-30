@@ -6658,7 +6658,7 @@ button.cap:hover{background:var(--wa-soft)}.cap.ghost{border-style:dashed;color:
       </div>
       <div class="paper">
         <h2 style="margin:0">삽화용 외형 · {{world_looks}}</h2>
-        <p class="sub" style="margin:8px 0 0">삽화 에이전트 프롬프트에 <b>{{world_looks}}</b>을 넣으면, 장면에 나온 인물 가운데 외형 칸이 있는 사람만 들어갑니다. 최근 메시지에 나온 사람이 먼저입니다.${p.looks?.omitted?.length ? ` 길이 때문에 ${p.looks.omitted.length}명 빠짐.` : ""}</p>
+        <p class="sub" style="margin:8px 0 0">삽화 에이전트 프롬프트에 <b>{{world_looks}}</b>를 넣으면, 장면에 나온 인물 가운데 외형 칸이 있는 사람만 들어갑니다. 최근 메시지에 나온 사람이 먼저입니다.${p.looks?.omitted?.length ? ` 길이 때문에 ${p.looks.omitted.length}명 빠짐.` : ""}</p>
         <pre>${esc(p.looks?.text || "") || (p.looks?.sceneKnown ? "(장면에 외형이 적힌 인물이 없음)" : "(다음 답변부터 장면을 압니다)")}</pre>
       </div>` : ""}
       <div class="paper mobile-only"><p class="sub" style="margin:0">프리셋에 <b>{{world}}</b>를 넣은 자리에 연결한 세계관 설정이 들어갑니다.</p></div>`;

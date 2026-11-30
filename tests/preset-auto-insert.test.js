@@ -1,3 +1,4 @@
+import { normalizeCategoryBlockStates } from './helpers/normalize-category-block-states.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { planPreset, createPresetAutoInsert, MEMORY_CONTENT, OWNED_BLOCKS_PATH, OTHER_EXTENSION_NOTE } from '../src/common/preset-auto-insert.js';
@@ -7,7 +8,21 @@ import { fake } from './fake.js';
 
 const block = (id, extra = {}) => ({ id, role: 'system', enabled: true, content: '', marker: null, ...extra });
 const preset = (blocks, id = 'p1') => ({ id, provider: 'loom', cache_revision: 0, prompt_order: blocks, metadata: { keep: true }, parameters: { keep: 1 } });
-const insert = blocks => planPreset(preset(blocks), { enabled: true, newId: 'new' });
+const insert = blocks => {
+    const before = structuredClone(blocks);
+    const next = planPreset(preset(blocks), { enabled: true, newId: 'new' });
+    if (next) {
+        assert.deepEqual(next.filter(b => b.id !== 'new'), before, 'saved existing blocks are unchanged');
+        const assembled = structuredClone(next);
+        const baseline = structuredClone(before);
+        normalizeCategoryBlockStates(assembled);
+        normalizeCategoryBlockStates(baseline);
+        assert.equal(assembled.find(b => b.id === 'new').enabled, true, 'NEW stays enabled after assembly');
+        assert.deepEqual(assembled.filter(b => b.id !== 'new'), baseline, 'existing assembly states are unchanged');
+    }
+    assert.deepEqual(blocks, before, 'planning does not mutate the input');
+    return next;
+};
 const ids = blocks => blocks.map(b => b.id);
 
 test('Loom eligibility accepts either provider or engine and rejects other presets', () => {
@@ -42,14 +57,14 @@ test('Default-like preset keeps Memory, Chat History and Example Messages in the
         assert.deepEqual(blocks, before, 'planning leaves the source untouched');
     }
 });
-test('placement inherits adjacent groups and respects explicit null and category boundaries', () => {
+test('placement derives group from the preceding category regardless of explicit fields', () => {
     const category = block('cat', { marker: 'category' });
     const cases = [
-        [[category, block('h', { marker: 'chat_history', group: null })], null],
+        [[category, block('h', { marker: 'chat_history', group: null })], 'cat'],
         [[category, block('s', { group: 'cat' }), block('u', { role: 'user', group: 'cat' })], 'cat'],
         [[category, block('s'), block('u', { role: 'user' })], 'cat'],
-        [[category, block('s', { group: 'cat' }), block('u', { role: 'user', group: null })], null],
-        [[block('u', { role: 'user', group: 'cat' })], 'cat'],
+        [[category, block('s', { group: 'cat' }), block('u', { role: 'user', group: null })], 'cat'],
+        [[block('u', { role: 'user', group: 'cat' })], null],
         [[category, block('s', { group: 'cat' })], 'cat'],
         [[category, block('s')], 'cat'],
         [[category], 'cat'],
@@ -66,24 +81,24 @@ test('radio Chat History anchor inserts before the category without changing any
             block('off-after', { group, enabled: false }), block('following', { marker: 'category' })];
         const before = structuredClone(blocks);
         const next = insert(blocks);
-        assert.deepEqual(ids(next), ['previous', 'selected', 'new', 'radio', 'off', 'h', 'off-after', 'following']);
-        assert.equal(next[2].group, null);
-        assert.equal(next[2].enabled, true);
+        assert.deepEqual(ids(next), ['new', 'previous', 'selected', 'radio', 'off', 'h', 'off-after', 'following']);
+        assert.equal(next[0].group, null);
+        assert.equal(next[0].enabled, true);
         assert.equal(next.find(b => b.id === 'h').enabled, true);
         assert.deepEqual(next.filter(b => b.id !== 'new'), before);
         assert.deepEqual(blocks, before);
     }
 });
-test('radio fallback chooses the nearest outside boundary, including append and empty categories', () => {
+test('radio fallback moves upward, including append and empty categories', () => {
     for (const group of [undefined, 'radio']) {
         const cat = block('radio', { marker: 'category', categoryMode: 'radio' });
         const cases = [
             [[cat, block('u', { role: 'user', group }), block('off', { enabled: false, group })], ['new', 'radio', 'u', 'off']],
-            [[cat, block('s', { group }), block('u', { role: 'user', group })], ['radio', 's', 'u', 'new']],
-            [[cat, block('s', { group })], ['radio', 's', 'new']],
-            [[cat], ['radio', 'new']],
-            [[cat, block('s', { group }), block('u', { role: 'user', group }), block('next', { marker: 'category' })], ['radio', 's', 'u', 'new', 'next']],
-            [[cat, block('s', { group }), block('u', { role: 'user', group: null })], ['radio', 's', 'new', 'u']],
+            [[cat, block('s', { group }), block('u', { role: 'user', group })], ['new', 'radio', 's', 'u']],
+            [[cat, block('s', { group })], ['new', 'radio', 's']],
+            [[cat], ['new', 'radio']],
+            [[cat, block('s', { group }), block('u', { role: 'user', group }), block('next', { marker: 'category' })], ['new', 'radio', 's', 'u', 'next']],
+            [[cat, block('s', { group }), block('u', { role: 'user', group: null })], ['new', 'radio', 's', 'u']],
         ];
         for (const [blocks, expected] of cases) {
             const before = structuredClone(blocks);
@@ -449,4 +464,49 @@ test('backend wires startup, settings, drawer sync, preset event and default ON 
     assert.equal(JSON.parse(x.f.files.get('u1:memory/settings.json')).presetAutoInsert, false);
     await x.f.rpc('POST', 'ext/presets/sync');
     assert.equal(x.writes.length, 2);
+});
+
+
+test('R-A: consecutive radio categories move upward to a normal category or index zero', () => {
+    for (const categoryMode of [undefined, 'checkbox', 'radio']) {
+        for (const group of [undefined, null, 'r2', 'unrelated']) {
+            const blocks = [block('intro'), block('base', { marker: 'category', categoryMode }),
+                block('base-choice'), block('r1', { marker: 'category', categoryMode: 'radio' }),
+                block('selected'), block('r2', { marker: 'category', categoryMode: 'radio' }),
+                block('h', { marker: 'chat_history', group })];
+            const next = insert(blocks);
+            const index = categoryMode === 'radio' ? 0 : 3;
+            assert.deepEqual(next.map(b => b.id), [...blocks.slice(0, index).map(b => b.id), 'new', ...blocks.slice(index).map(b => b.id)]);
+            assert.equal(next[index].group, categoryMode === 'radio' ? null : 'base');
+            const assembled = structuredClone(next);
+            normalizeCategoryBlockStates(assembled);
+            for (const id of ['new', 'base-choice', 'selected', 'h']) {
+                assert.equal(assembled.find(b => b.id === id).enabled, true, id);
+            }
+        }
+    }
+});
+
+test('R-B: radio tail, append and next-category boundaries remain safe after assembly', () => {
+    for (const group of [undefined, null, 'radio', 'unrelated']) {
+        const radio = block('radio', { marker: 'category', categoryMode: 'radio' });
+        for (const tail of [
+            [block('u', { role: 'user', enabled: false, group })],
+            [block('t', { enabled: false, group })],
+            [block('t', { group })],
+            [block('t', { enabled: false, group }), block('normal', { marker: 'category' }), block('u', { role: 'user' })],
+            [block('t', { group }), block('normal', { marker: 'category' }), block('u', { role: 'user' })],
+        ]) {
+            const blocks = [radio, block('s', { group }), ...tail];
+            const next = insert(blocks);
+            const normalIndex = blocks.findIndex(b => b.id === 'normal');
+            const index = normalIndex === -1 ? 0 : normalIndex + 1;
+            assert.deepEqual(next.map(b => b.id), [...blocks.slice(0, index).map(b => b.id), 'new', ...blocks.slice(index).map(b => b.id)]);
+            assert.equal(next[index].group, normalIndex === -1 ? null : 'normal');
+            const assembled = structuredClone(next);
+            normalizeCategoryBlockStates(assembled);
+            assert.equal(assembled.find(b => b.id === 's').enabled, true);
+            assert.equal(assembled.find(b => b.id === 'new').enabled, true);
+        }
+    }
 });
