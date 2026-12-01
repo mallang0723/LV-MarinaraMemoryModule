@@ -467,7 +467,7 @@ test('backend wires startup, settings, drawer sync, preset event and default ON 
 });
 
 
-test('R-A: consecutive radio categories move upward to a normal category or index zero', () => {
+test('R-A: consecutive radio categories move upward to a normal category or before the topmost radio marker', () => {
     for (const categoryMode of [undefined, 'checkbox', 'radio']) {
         for (const group of [undefined, null, 'r2', 'unrelated']) {
             const blocks = [block('intro'), block('base', { marker: 'category', categoryMode }),
@@ -475,7 +475,7 @@ test('R-A: consecutive radio categories move upward to a normal category or inde
                 block('selected'), block('r2', { marker: 'category', categoryMode: 'radio' }),
                 block('h', { marker: 'chat_history', group })];
             const next = insert(blocks);
-            const index = categoryMode === 'radio' ? 0 : 3;
+            const index = categoryMode === 'radio' ? 1 : 3;
             assert.deepEqual(next.map(b => b.id), [...blocks.slice(0, index).map(b => b.id), 'new', ...blocks.slice(index).map(b => b.id)]);
             assert.equal(next[index].group, categoryMode === 'radio' ? null : 'base');
             const assembled = structuredClone(next);
@@ -486,6 +486,31 @@ test('R-A: consecutive radio categories move upward to a normal category or inde
         }
     }
 });
+
+for (const worldFirst of [true, false]) {
+    test(`radio placement preserves leading blocks and World above Memory when ${worldFirst ? 'World' : 'Memory'} inserts first`, () => {
+        for (const selectedEnabled of [true, false]) {
+            const blocks = [block('sys0'), block('R', { marker: 'category', categoryMode: 'radio' }),
+                block('s', { enabled: selectedEnabled }), block('h', { marker: 'chat_history' })];
+            // Simulate World Archive placing World before Memory, or before the radio marker.
+            const insertWorld = current => {
+                const memoryIndex = current.findIndex(b => b.content === MEMORY_CONTENT);
+                const index = memoryIndex < 0 ? current.findIndex(b => b.id === 'R') : memoryIndex;
+                return [...current.slice(0, index), block('W', { content: '{{world}}', group: null }), ...current.slice(index)];
+            };
+            const next = worldFirst ? insert(insertWorld(blocks)) : insertWorld(insert(blocks));
+            assert.deepEqual(ids(next), ['sys0', 'W', 'new', 'R', 's', 'h']);
+            assert.equal(next.find(b => b.id === 'new').group, null);
+            assert.deepEqual(next.filter(b => !['W', 'new'].includes(b.id)), blocks);
+            const baseline = structuredClone(blocks);
+            const assembled = structuredClone(next);
+            normalizeCategoryBlockStates(baseline);
+            normalizeCategoryBlockStates(assembled);
+            for (const id of ['W', 'new']) assert.equal(assembled.find(b => b.id === id).enabled, true, id);
+            assert.deepEqual(assembled.filter(b => !['W', 'new'].includes(b.id)), baseline);
+        }
+    });
+}
 
 test('R-B: radio tail, append and next-category boundaries remain safe after assembly', () => {
     for (const group of [undefined, null, 'radio', 'unrelated']) {

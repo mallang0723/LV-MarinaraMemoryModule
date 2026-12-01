@@ -21,15 +21,13 @@ function activeBlocks(blocks) {
 // Assembly assigns categories by position and ignores explicit group fields.
 // Cross consecutive radio markers upward; their trailing boundary is still inside.
 function safeInsertionPoint(blocks, index) {
-    let moved = false;
     for (let i = index - 1; i >= 0; i--) {
         const category = blocks[i];
         if (category.marker !== 'category') continue;
         if (category.categoryMode !== 'radio') return { index, group: category.id };
         index = i;
-        moved = true;
     }
-    return { index: moved ? 0 : index, group: null };
+    return { index, group: null };
 }
 
 export function planPreset(preset, { enabled, owned = [], newId }) {

@@ -23421,7 +23421,7 @@ function createReference({ api, manager, host, log = () => {}, allowed = ALLOWED
 }
 
 // src/version.js
-var VERSION = "1.6.0-lv.5-v1";
+var VERSION = "1.6.0-lv.5-v2";
 
 // src/shim/marinara.js
 function uid(ctx) {
@@ -23451,7 +23451,6 @@ function activeBlocks(blocks) {
   }).filter((b) => b.active);
 }
 function safeInsertionPoint(blocks, index) {
-  let moved = false;
   for (let i = index - 1;i >= 0; i--) {
     const category = blocks[i];
     if (category.marker !== "category")
@@ -23459,9 +23458,8 @@ function safeInsertionPoint(blocks, index) {
     if (category.categoryMode !== "radio")
       return { index, group: category.id };
     index = i;
-    moved = true;
   }
-  return { index: moved ? 0 : index, group: null };
+  return { index, group: null };
 }
 function planPreset(preset, { enabled, owned = [], newId }) {
   if (preset?.provider !== "loom" && preset?.engine !== "loom" || !Array.isArray(preset.prompt_order))
