@@ -23421,7 +23421,7 @@ function createReference({ api, manager, host, log = () => {}, allowed = ALLOWED
 }
 
 // src/version.js
-var VERSION = "1.6.0-lv.5-v2";
+var VERSION = "1.6.0-lv.5";
 
 // src/shim/marinara.js
 function uid(ctx) {

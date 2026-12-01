@@ -1,6 +1,6 @@
 {
   "name": "memory-library-lv",
-  "version": "1.6.0-lv.5-v2",
+  "version": "1.6.0-lv.5",
   "private": true,
   "type": "module",
   "scripts": {
